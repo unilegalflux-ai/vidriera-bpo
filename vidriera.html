@@ -84,7 +84,7 @@ function vResumen(){let h='<div class=sitios>'+(D.sitios||[]).map(s=>'<span><spa
  return h}
 function conMapa(id,puntos,lista){setTimeout(()=>dibujar(id,puntos),30);return '<div class=dos><div id="'+id+'" class=mapa></div><div class=col>'+lista+'</div></div>'}
 function dibujar(id,pts){if(!window.L)return;const el=document.getElementById(id);if(!el)return;
- try{const m=L.map(el,{zoomControl:false,attributionControl:false}).setView([-31.42,-64.19],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19}).addTo(m);
+ try{const m=L.map(el,{zoomControl:false}).setView([-31.42,-64.19],12);m.attributionControl.setPrefix(false);L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:18,attribution:"Mapa © Esri"}).addTo(m);
  const b=[];for(const p of pts){if(p.lat==null)continue;b.push([p.lat,p.lon]);
   if(p.tipo==="chofer")L.marker([p.lat,p.lon],{icon:L.divIcon({html:'<div style="display:flex;align-items:center;gap:3px;white-space:nowrap"><span style="font-size:30px">🚚</span><b style="background:#111;color:#fff;border-radius:6px;padding:2px 7px;font-size:14px">'+esc(p.texto)+'</b></div>',className:"",iconSize:[160,34],iconAnchor:[17,17]})}).addTo(m);
   else L.circleMarker([p.lat,p.lon],{radius:9,color:"#fff",weight:2,fillColor:COL[p.color]||p.color||COL.azul,fillOpacity:.95}).bindTooltip(esc(p.texto)).addTo(m)}
