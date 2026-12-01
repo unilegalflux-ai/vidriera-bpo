@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""VIDRIERA BPO - junta los datos cada 30 segundos y los deja en /opt/bpo/vid/datos.js (la pagina lo lee).
+- Vidrieras de los clientes: /opt/bpo/vidrieras.txt  (Nombre|enlace, lo carga AGREGAR_A_LA_VIDRIERA.cmd)
+- Estado de los sitios: /opt/bpo/vid/estado.json (lo escribe monitor.sh)
+- Pamela y Noticias: ultimos mensajes de sus canales ntfy (config.txt: NTFY_PAMELA, NTFY_NOTICIAS)
+Si aparece una alerta nueva, suena la alarma."""
+import json
+import math
+import os
+import shutil
+import struct
+import subprocess
+import time
+import urllib.request
+import wave
+
+BASE = "/opt/bpo"
+OUT = BASE + "/vid"
+UA = {"User-Agent": "vidriera-bpo/1.0"}
+
+
+def cfg():
+    d = {}
+    try:
+        for l in open(BASE + "/config.txt", encoding="utf-8", errors="ignore"):
+            l = l.strip()
+            if l and not l.startswith("#") and "=" in l:
+                k, v = l.split("=", 1)
+                d[k.strip()] = v.strip()
+    except OSError:
+        pass
+    return d
+
+
+def lista(nombre):
+    out = []
+    try:
+        for l in open(BASE + "/" + nombre, encoding="utf-8", errors="ignore"):
+            l = l.strip().replace("\r", "")
+            if not l or l.startswith("#") or "|" not in l:
+                continue
+            n, u = l.split("|", 1)
+            if n.strip() and u.strip().startswith("http"):
+                out.append((n.strip(), u.strip()))
+    except OSError:
+        pass
+    return out
+
+
+def traer(url, timeout=20):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def ntfy_ultimo(tema):
+    """Ultimo mensaje publicado en el canal (ntfy guarda unas 12 horas). Devuelve dict o None."""
+    if not tema:
+        return None
+    ultimo = None
+    for l in traer(f"https://ntfy.sh/{tema}/json?poll=1&since=24h").splitlines():
+        try:
+            m = json.loads(l)
+        except ValueError:
+            continue
+        if m.get("event") == "message" and m.get("message"):
+            ultimo = m
+    if not ultimo:
+        return None
+    try:
+        d = json.loads(ultimo["message"])
+    except ValueError:
+        d = {"texto": ultimo["message"]}
+    d.setdefault("recibido", time.strftime("%d/%m %H:%M", time.localtime(ultimo.get("time", time.time()))))
+    return d
+
+
+def hacer_alarma(path):
+    with wave.open(path, "w") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(22050)
+        frames = b""
+        for nota in (880, 0, 880, 0, 1175):
+            for i in range(int(22050 * 0.22)):
+                v = int(12000 * math.sin(2 * math.pi * nota * i / 22050)) if nota else 0
+                frames += struct.pack("<h", v)
+        w.writeframes(frames)
+
+
+def sonar(path):
+    for prog in ("paplay", "pw-play", "aplay"):
+        if shutil.which(prog):
+            try:
+                subprocess.run([prog, path], timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
+            except Exception:
+                continue
+
+
+def version():
+    """Cambia cuando llega una pagina nueva: la vidriera se recarga sola."""
+    try:
+        return int(os.path.getmtime(OUT + "/vidriera.html"))
+    except OSError:
+        return 0
+
+
+def escribir(datos):
+    tmp = OUT + "/datos.js.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("window.DATOS=" + json.dumps(datos, ensure_ascii=False) + ";")
+    os.replace(tmp, OUT + "/datos.js")
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    alarma = OUT + "/alarma.wav"
+    if not os.path.exists(alarma):
+        hacer_alarma(alarma)
+    cache = {"pamela": None, "noticias": None}
+    ult_lento, ult_sonido, vistas = 0, 0, set()
+    while True:
+        c = cfg()
+        clientes = []
+        for nombre, url in lista("vidrieras.txt"):
+            try:
+                clientes.append({"nombre": nombre, "ok": True, "data": json.loads(traer(url))})
+            except Exception as e:
+                clientes.append({"nombre": nombre, "ok": False, "error": f"no responde ({type(e).__name__})"})
+        if time.time() - ult_lento > 600:      # Pamela y Noticias: cada 10 minutos
+            for k, tema in (("pamela", c.get("NTFY_PAMELA")), ("noticias", c.get("NTFY_NOTICIAS"))):
+                try:
+                    nuevo = ntfy_ultimo(tema)
+                    if nuevo:
+                        cache[k] = nuevo
+                except Exception:
+                    pass
+            ult_lento = time.time()
+        try:
+            sitios = json.load(open(OUT + "/estado.json", encoding="utf-8"))
+        except Exception:
+            sitios = {"hora": "", "sitios": []}
+        # alertas juntas (para la barra roja y la alarma)
+        alertas = []
+        for s in sitios.get("sitios", []):
+            if s.get("estado") == "caido":
+                alertas.append({"de": s["nombre"], "texto": "no responde", "desde": sitios.get("hora", "")})
+        for cl in clientes:
+            if not cl["ok"]:
+                alertas.append({"de": cl["nombre"], "texto": "la vidriera no responde", "desde": ""})
+                continue
+            for a in cl["data"].get("alertas", []) or []:
+                alertas.append({"de": cl["nombre"], "texto": a.get("texto", ""), "desde": a.get("desde", "")})
+        claves = {a["de"] + "|" + a["texto"] for a in alertas}
+        nuevas = claves - vistas
+        if nuevas and time.time() - ult_sonido > 60 and c.get("ALARMA_SONORA", "si").lower() != "no":
+            sonar(alarma)
+            ult_sonido = time.time()
+        vistas = claves
+        escribir({"hora": time.strftime("%d/%m/%Y %H:%M:%S"), "sitios": sitios.get("sitios", []), "sitios_hora": sitios.get("hora", ""),
+                  "clientes": clientes, "alertas": alertas, "pamela": cache["pamela"], "noticias": cache["noticias"],
+                  "rotar_cada": int(c.get("SEGUNDOS_POR_PANTALLA", "20") or 20), "version": version()})
+        time.sleep(30)
+
+
+if __name__ == "__main__":
+    main()

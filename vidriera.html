@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Vidriera BPO</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root{--f:#0f1419;--p:#18202a;--b:#263241;--t:#eef2f6;--s:#93a1b0;--verde:#2fb36b;--amar:#e6a700;--rojo:#e5484d;--azul:#4c8dff}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--f);color:var(--t);font:18px/1.35 system-ui,"Noto Sans",Ubuntu,sans-serif;overflow:hidden}
+header{display:flex;align-items:center;gap:18px;padding:10px 22px;background:#0a0e12;border-bottom:1px solid var(--b)}
+header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.3px}
+#modo{display:flex;gap:6px}#modo span{padding:4px 12px;border-radius:99px;background:var(--p);color:var(--s);font-size:15px}
+#modo span.on{background:var(--azul);color:#fff}
+#vista{color:var(--s);font-size:16px;flex:1}
+#reloj{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+#alertas{display:none;background:var(--rojo);color:#fff;padding:8px 22px;font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden}
+#alertas.on{display:block}#alertas .mov{display:inline-block;animation:mov 30s linear infinite}
+@keyframes mov{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+main{height:calc(100% - 62px);padding:16px 22px;overflow:hidden}
+.alerta-on main{height:calc(100% - 104px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;align-content:start}
+.card{background:var(--p);border:1px solid var(--b);border-left:6px solid var(--verde);border-radius:12px;padding:12px 14px}
+.card.atencion{border-left-color:var(--amar)}.card.falla{border-left-color:var(--rojo)}
+.card h3{margin:0 0 4px;font-size:18px}.card .tx{color:var(--s);font-size:15px;margin-bottom:6px}
+.nums{display:flex;gap:14px;flex-wrap:wrap}.nums div{min-width:62px}.nums b{display:block;font-size:24px}.nums small{color:var(--s);font-size:13px}
+.cli{margin-bottom:16px}.cli>h2{font-size:20px;margin:0 0 8px;display:flex;gap:10px;align-items:center}
+.pill{font-size:13px;padding:2px 10px;border-radius:99px;background:var(--verde);color:#fff;font-weight:700}
+.pill.atencion{background:var(--amar);color:#111}.pill.falla,.pill.caido{background:var(--rojo)}.pill.sin-red{background:#555}
+.sitios{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.sitios>span{background:var(--p);border:1px solid var(--b);border-radius:8px;padding:6px 10px;font-size:15px}
+.dos{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;height:100%}
+.mapa{height:100%;border-radius:12px;border:1px solid var(--b)}
+.col{overflow:hidden;display:flex;flex-direction:column;gap:12px}
+.vacio{color:var(--s);text-align:center;padding:60px 20px;font-size:22px}
+table{width:100%;border-collapse:collapse}td,th{padding:7px 8px;border-bottom:1px solid var(--b);text-align:left;font-size:16px}th{color:var(--s);font-weight:600}
+.ev td:first-child{color:var(--s);width:70px;font-variant-numeric:tabular-nums}
+.pam{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;height:100%}
+.pam section{background:var(--p);border:1px solid var(--b);border-radius:12px;padding:14px;overflow:hidden}
+.pam h2{margin:0 0 10px;font-size:20px}.pam li{margin-bottom:10px}.pam .paso{color:var(--s);font-size:15px}
+.not{columns:2;column-gap:22px}.not article{break-inside:avoid;background:var(--p);border:1px solid var(--b);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.not h3{margin:0 0 4px;font-size:19px}.not .f{color:var(--azul);font-size:14px}.not p{margin:6px 0 0;font-size:16px}.not .pq{color:var(--s);font-size:15px}
+footer{position:fixed;right:14px;bottom:6px;color:#56636f;font-size:12px}
+</style>
+</head>
+<body>
+<header><h1>Vidriera BPO</h1><div id="modo"><span data-m="1">1 Operación</span><span data-m="2">2 Pamela</span><span data-m="3">3 Noticias</span></div><div id="vista"></div><div id="reloj">--:--</div></header>
+<div id="alertas"><span class="mov" id="alertasTx"></span></div>
+<main id="main"><div class="vacio">Cargando la vidriera…</div></main>
+<footer id="pie"></footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+"use strict";
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const COL={verde:"#2fb36b",rojo:"#e5484d",azul:"#4c8dff",gris:"#8892a0",amarillo:"#e6a700"};
+let VERSION=0,D=null,modo=1,idx=0,pausa=false,ultimaTecla=Date.now(),mapas={};
+
+// ---------- datos: datos.js lo reescribe datos.py cada 30 s
+function recargar(){const s=document.createElement("script");s.src="datos.js?t="+Date.now();s.onload=()=>{D=window.DATOS;s.remove();if(D&&D.version){if(VERSION&&D.version!==VERSION){location.reload();return}VERSION=D.version}pintar(false)};s.onerror=()=>s.remove();document.body.appendChild(s)}
+recargar();setInterval(recargar,15000);
+setInterval(()=>{const d=new Date();reloj.textContent=d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})},1000);
+
+// ---------- vistas de Operación (se arman con lo que manden los clientes; si un cliente nuevo manda datos, aparece solo)
+const clientesOk=()=>(D?.clientes||[]).filter(c=>c.ok);
+const tarjetas=f=>clientesOk().flatMap(c=>(c.data.tarjetas||[]).filter(t=>f(t.titulo||"")).map(t=>({...t,cliente:c.nombre})));
+const VISTAS=[
+ {id:"resumen",titulo:"Resumen de todos los sistemas",hay:()=>true,pintar:vResumen},
+ {id:"reparto",titulo:"Reparto en vivo",hay:()=>tarjetas(t=>esReparto(t)).length||mapa("chofer","parada").length,pintar:vReparto},
+ {id:"pedidos",titulo:"Pedidos, remitos y Vendedor Hermes",hay:()=>tarjetas(t=>esPedido(t)).length,pintar:vPedidos},
+ {id:"prev",titulo:"Preventistas",hay:()=>tarjetas(t=>t.includes("🧑‍💼")).length,pintar:vPrev},
+ {id:"capt",titulo:"Captación y redes",hay:()=>tarjetas(t=>/captaci|redes|publica/i.test(t)).length,pintar:vCapt},
+ {id:"solo",titulo:"Lo que corre solo y bitácora",hay:()=>clientesOk().some(c=>(c.data.agentes||[]).length||(c.data.eventos||[]).length),pintar:vSolo},
+];
+const esReparto=t=>t.includes("🚚")||/reparto|circuito|chofer/i.test(t);
+const esPedido=t=>/pedido|venta|vendedor|whatsapp|remito|devoluci/i.test(t);
+function mapa(...tipos){return clientesOk().flatMap(c=>(c.data.mapa||[]).filter(m=>tipos.includes(m.tipo)).map(m=>({...m,cliente:c.nombre})))}
+function card(t,conCliente){const n=(t.numeros||[]).slice(0,4).map(x=>'<div><b>'+esc(x.valor)+'</b><small>'+esc(x.etiqueta)+'</small></div>').join("");
+ return '<div class="card '+esc(t.estado)+'"><h3>'+esc(t.titulo)+(conCliente&&t.cliente?' <small style="color:var(--s)">· '+esc(t.cliente)+'</small>':'')+'</h3>'+(t.texto?'<div class=tx>'+esc(t.texto)+'</div>':'')+'<div class=nums>'+n+'</div></div>'}
+const ESTADO_TX={ok:"en línea",caido:"CAÍDO","sin-red":"sin internet",atencion:"lento o con problemas"};
+function vResumen(){let h='<div class=sitios>'+(D.sitios||[]).map(s=>'<span><span class="pill '+esc(s.estado==="ok"?"":s.estado)+'">'+esc(ESTADO_TX[s.estado]||s.estado)+'</span> '+esc(s.nombre)+'</span>').join("")+'</div>';
+ for(const c of D.clientes||[]){
+  if(!c.ok){h+='<div class=cli><h2>'+esc(c.nombre)+' <span class="pill falla">'+esc(c.error)+'</span></h2></div>';continue}
+  const d=c.data,ts=(d.tarjetas||[]).filter(t=>!t.titulo.includes("🚚")&&!/^circuito/i.test(t.titulo)&&!t.titulo.includes("🧑‍💼"));
+  h+='<div class=cli><h2>'+esc(d.cliente||c.nombre)+' <span class="pill '+esc(d.estado)+'">'+({bien:"todo bien",atencion:"atención",falla:"falla"}[d.estado]||esc(d.estado))+'</span> <small style="color:var(--s);font-size:14px">'+esc(d.hora)+'</small></h2><div class=grid>'+ts.map(t=>card(t)).join("")+'</div></div>'}
+ if(!(D.clientes||[]).length)h+='<div class=vacio>Todavía no hay vidrieras de clientes cargadas.<br><small>Usá AGREGAR_A_LA_VIDRIERA en el pendrive.</small></div>';
+ return h}
+function conMapa(id,puntos,lista){setTimeout(()=>dibujar(id,puntos),30);return '<div class=dos><div id="'+id+'" class=mapa></div><div class=col>'+lista+'</div></div>'}
+function dibujar(id,pts){if(!window.L)return;const el=document.getElementById(id);if(!el)return;
+ try{const m=L.map(el,{zoomControl:false,attributionControl:false}).setView([-31.42,-64.19],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19}).addTo(m);
+ const b=[];for(const p of pts){if(p.lat==null)continue;b.push([p.lat,p.lon]);
+  if(p.tipo==="chofer")L.marker([p.lat,p.lon],{icon:L.divIcon({html:'<div style="display:flex;align-items:center;gap:3px;white-space:nowrap"><span style="font-size:30px">🚚</span><b style="background:#111;color:#fff;border-radius:6px;padding:2px 7px;font-size:14px">'+esc(p.texto)+'</b></div>',className:"",iconSize:[160,34],iconAnchor:[17,17]})}).addTo(m);
+  else L.circleMarker([p.lat,p.lon],{radius:9,color:"#fff",weight:2,fillColor:COL[p.color]||p.color||COL.azul,fillOpacity:.95}).bindTooltip(esc(p.texto)).addTo(m)}
+ if(b.length)m.fitBounds(b,{padding:[40,40],maxZoom:15})}catch(e){}}
+function vReparto(){const ts=tarjetas(t=>esReparto(t));return conMapa("mR",mapa("chofer","parada"),ts.length?ts.map(t=>card(t,true)).join(""):'<div class=vacio>Hoy no hay reparto.</div>')}
+function eventos(f,max){return clientesOk().flatMap(c=>(c.data.eventos||[]).filter(e=>f(e)).map(e=>({...e,cliente:c.nombre}))).slice(0,max)}
+function tablaEv(evs){return evs.length?'<table class=ev>'+evs.map(e=>'<tr><td>'+esc(e.hora)+'</td><td><b>'+esc(e.quien)+'</b> '+esc(e.que)+(e.pedido?' <span class=pill style="background:#334">pedido '+esc(e.pedido)+'</span>':'')+' <small style="color:var(--s)">· '+esc(e.cliente)+'</small></td></tr>').join("")+'</table>':'<div class=vacio style="padding:20px">Sin movimientos todavía.</div>'}
+function vPedidos(){const ts=tarjetas(t=>esPedido(t));
+ return '<div class=grid>'+ts.map(t=>card(t,true)).join("")+'</div><h2 style="font-size:19px;margin:16px 0 6px">Movimientos de pedidos</h2>'+tablaEv(eventos(e=>e.pedido||/pedido|deriv|vend|compr/i.test(e.que||""),14))}
+function vPrev(){const ts=tarjetas(t=>t.includes("🧑‍💼"));return conMapa("mP",mapa("comercio"),ts.map(t=>card(t,true)).join(""))}
+function vCapt(){return '<div class=grid>'+tarjetas(t=>/captaci|redes|publica/i.test(t)).map(t=>card(t,true)).join("")+'</div><h2 style="font-size:19px;margin:16px 0 6px">Lo último de captación y redes</h2>'+tablaEv(eventos(e=>/capta|redes|publica|comercio|contact/i.test((e.quien||"")+" "+(e.que||"")),12))}
+function vSolo(){let ag="";for(const c of clientesOk()){const a=c.data.agentes||[];if(!a.length)continue;
+  ag+='<h2 style="font-size:19px;margin:0 0 6px">'+esc(c.nombre)+'</h2><table><tr><th></th><th>Agente</th><th>Cada</th><th>Última vez</th></tr>'+a.map(x=>'<tr><td style="color:'+(x.estado==="bien"?COL.verde:x.estado==="falló"?COL.rojo:COL.gris)+'">●</td><td>'+esc(x.nombre)+' <small style="color:var(--s)">'+esc(x.estado)+'</small></td><td>'+esc(x.cada)+'</td><td>'+esc(x.ultima||"–")+'</td></tr>').join("")+'</table>'}
+ return '<div class=dos><div class=col style="overflow:hidden">'+(ag||'<div class=vacio>Sin agentes.</div>')+'</div><div class=col><h2 style="font-size:19px;margin:0">Bitácora de hoy</h2>'+tablaEv(eventos(()=>true,22))+'</div></div>'}
+
+// ---------- Pamela y Noticias
+function vPamela(){const p=D?.pamela;if(!p)return '<div class=vacio>Pamela todavía no publicó su resumen.<br><small>Lo manda a las 7:30 y a las 14:00.</small></div>';
+ if(p.texto&&!p.urgentes)return '<div class=card><h3>Pamela · '+esc(p.recibido)+'</h3><div style="white-space:pre-wrap">'+esc(p.texto)+'</div></div>';
+ const li=(a,f)=>(a||[]).length?'<ul>'+a.map(f).join("")+'</ul>':'<div class=tx>Nada.</div>';
+ return '<div class=pam><section><h2>🔴 Lo de hoy</h2>'+li(p.hoy,x=>'<li><b>'+esc(x.que||x)+'</b>'+(x.proyecto?'<div class=paso>'+esc(x.proyecto)+'</div>':'')+'</li>')+'<h2 style="margin-top:18px">📅 Agenda</h2>'+li(p.agenda,x=>'<li><b>'+esc(x.hora||"")+'</b> '+esc(x.que||x)+'</li>')+'</section>'
+  +'<section><h2>⚠️ Urgentes</h2>'+li(p.urgentes,x=>'<li><b>'+esc(x.proyecto)+'</b>: '+esc(x.que)+(x.paso?'<div class=paso>Próximo paso: '+esc(x.paso)+'</div>':'')+'</li>')+'</section>'
+  +'<section><h2>💤 Sin tocar hace días</h2>'+li(p.parados,x=>'<li><b>'+esc(x.proyecto)+'</b> · '+esc(x.dias)+' días'+(x.paso?'<div class=paso>Próximo paso: '+esc(x.paso)+'</div>':'')+'</li>')+'<div class=tx style="margin-top:14px">Actualizado: '+esc(p.hora||p.recibido)+'</div></section></div>'}
+function vNoticias(){const n=D?.noticias;if(!n)return '<div class=vacio>Todavía no llegaron las noticias de hoy.<br><small>Se publican a las 7:00 y a las 13:00.</small></div>';
+ if(n.texto&&!n.items)return '<div class=card><div style="white-space:pre-wrap">'+esc(n.texto)+'</div></div>';
+ return '<div class=not>'+(n.items||[]).map(x=>'<article><div class=f>'+esc(x.fuente)+(x.tema?' · '+esc(x.tema):'')+'</div><h3>'+esc(x.titulo)+'</h3><p>'+esc(x.resumen)+'</p>'+(x.por_que?'<p class=pq>Por qué importa: '+esc(x.por_que)+'</p>':'')+'</article>').join("")+'</div>'}
+
+// ---------- pintar y teclas
+let firma="";
+function pintar(forzar){if(!D)return;
+ const al=D.alertas||[];document.body.classList.toggle("alerta-on",al.length>0);alertas.classList.toggle("on",al.length>0);
+ const txt=al.map(a=>"⚠ "+a.de+": "+a.texto+(a.desde?" (desde "+a.desde+")":"")).join("     ");alertasTx.textContent=txt+"          "+txt;
+ document.querySelectorAll("#modo span").forEach(s=>s.classList.toggle("on",+s.dataset.m===modo));
+ pie.textContent="Datos: "+(D.hora||"")+" · teclas 1 2 3 · ← → cambiar · espacio "+(pausa?"(PAUSADO)":"pausa");
+ let titulo,h;
+ if(modo===1){const vs=VISTAS.filter(v=>{try{return v.hay()}catch(e){return false}});idx=((idx%vs.length)+vs.length)%vs.length;const v=vs[idx];titulo=v.titulo+" ("+(idx+1)+"/"+vs.length+")";
+  const nueva=v.id+"|"+JSON.stringify(D.clientes)+"|"+JSON.stringify(D.sitios);if(!forzar&&nueva===firma)return;firma=nueva;h=v.pintar()}
+ else if(modo===2){titulo="Pamela: proyectos y pendientes";h=vPamela();firma=""}else{titulo="Noticias útiles (fuentes confiables)";h=vNoticias();firma=""}
+ vista.textContent=titulo;main.innerHTML=h}
+function siguiente(n){idx+=n;pintar(true)}
+setInterval(()=>{if(modo===1&&!pausa)siguiente(1);if(modo!==1&&Date.now()-ultimaTecla>180000){modo=1;pintar(true)}},(window.DATOS?.rotar_cada||20)*1000);
+document.addEventListener("keydown",e=>{ultimaTecla=Date.now();
+ if(e.key==="1"||e.key==="2"||e.key==="3"){modo=+e.key;idx=0;pintar(true)}
+ else if(e.key==="ArrowRight"){modo=1;siguiente(1)}else if(e.key==="ArrowLeft"){modo=1;siguiente(-1)}
+ else if(e.key===" "){pausa=!pausa;pintar(true);e.preventDefault()}});
+</script>
+</body>
+</html>
