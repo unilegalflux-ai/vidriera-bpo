@@ -67,13 +67,15 @@ const VISTAS=[
  {id:"pedidos",titulo:"Pedidos, remitos y Vendedor Hermes",hay:()=>tarjetas(t=>esPedido(t)).length,pintar:vPedidos},
  {id:"prev",titulo:"Preventistas",hay:()=>tarjetas(t=>t.includes("🧑‍💼")).length,pintar:vPrev},
  {id:"capt",titulo:"Captación y redes",hay:()=>tarjetas(t=>/captaci|redes|publica/i.test(t)).length,pintar:vCapt},
+ {id:"tareas",titulo:"Tareas programadas de Claude",hay:()=>(D?.tareas?.items||[]).length,pintar:vTareas},
  {id:"solo",titulo:"Lo que corre solo y bitácora",hay:()=>clientesOk().some(c=>(c.data.agentes||[]).length||(c.data.eventos||[]).length),pintar:vSolo},
 ];
 const esReparto=t=>t.includes("🚚")||/reparto|circuito|chofer/i.test(t);
 const esPedido=t=>/pedido|venta|vendedor|whatsapp|remito|devoluci/i.test(t);
 function mapa(...tipos){return clientesOk().flatMap(c=>(c.data.mapa||[]).filter(m=>tipos.includes(m.tipo)).map(m=>({...m,cliente:c.nombre})))}
 function card(t,conCliente){const n=(t.numeros||[]).slice(0,4).map(x=>'<div><b>'+esc(x.valor)+'</b><small>'+esc(x.etiqueta)+'</small></div>').join("");
- return '<div class="card '+esc(t.estado)+'"><h3>'+esc(t.titulo)+(conCliente&&t.cliente?' <small style="color:var(--s)">· '+esc(t.cliente)+'</small>':'')+'</h3>'+(t.texto?'<div class=tx>'+esc(t.texto)+'</div>':'')+'<div class=nums>'+n+'</div></div>'}
+ const foto=/^https:\/\//.test(t.foto||"")?'<img src="'+esc(t.foto)+'" alt="" style="float:right;width:72px;height:72px;object-fit:cover;border-radius:50%;margin-left:10px;border:2px solid var(--b)">':'';
+ return '<div class="card '+esc(t.estado)+'">'+foto+'<h3>'+esc(t.titulo)+(conCliente&&t.cliente?' <small style="color:var(--s)">· '+esc(t.cliente)+'</small>':'')+'</h3>'+(t.texto?'<div class=tx>'+esc(t.texto)+'</div>':'')+'<div class=nums>'+n+'</div></div>'}
 const ESTADO_TX={ok:"en línea",caido:"CAÍDO","sin-red":"sin internet",atencion:"lento o con problemas"};
 function vResumen(){let h='<div class=sitios>'+(D.sitios||[]).map(s=>'<span><span class="pill '+esc(s.estado==="ok"?"":s.estado)+'">'+esc(ESTADO_TX[s.estado]||s.estado)+'</span> '+esc(s.nombre)+'</span>').join("")+'</div>';
  for(const c of D.clientes||[]){
@@ -99,6 +101,31 @@ function vCapt(){return '<div class=grid>'+tarjetas(t=>/captaci|redes|publica/i.
 function vSolo(){let ag="";for(const c of clientesOk()){const a=c.data.agentes||[];if(!a.length)continue;
   ag+='<h2 style="font-size:19px;margin:0 0 6px">'+esc(c.nombre)+'</h2><table><tr><th></th><th>Agente</th><th>Cada</th><th>Última vez</th></tr>'+a.map(x=>'<tr><td style="color:'+(x.estado==="bien"?COL.verde:x.estado==="falló"?COL.rojo:COL.gris)+'">●</td><td>'+esc(x.nombre)+' <small style="color:var(--s)">'+esc(x.estado)+'</small></td><td>'+esc(x.cada)+'</td><td>'+esc(x.ultima||"–")+'</td></tr>').join("")+'</table>'}
  return '<div class=dos><div class=col style="overflow:hidden">'+(ag||'<div class=vacio>Sin agentes.</div>')+'</div><div class=col><h2 style="font-size:19px;margin:0">Bitácora de hoy</h2>'+tablaEv(eventos(()=>true,22))+'</div></div>'}
+
+// ---------- Tareas programadas (cronómetro): la lista llega 3 veces por día; la cuenta regresiva se calcula acá
+function cronCampo(t,min,max){const v=new Set();for(const parte of String(t).split(",")){let[r,paso]=parte.split("/");paso=+paso||1;let a=min,b=max;
+ if(r!=="*"){const[x,y]=r.split("-");a=+x;b=y!==undefined?+y:(parte.includes("/")?max:+x)}for(let i=a;i<=b;i+=paso)v.add(i)}if(max===7&&v.has(7))v.add(0);return v}
+function proxima(cron,desde){try{const f=String(cron).replace(/^CRON_TZ=\S+\s+/,"").trim().split(/\s+/);if(f.length<5)return null;
+ const[mi,ho,dm,me,ds]=[cronCampo(f[0],0,59),cronCampo(f[1],0,23),cronCampo(f[2],1,31),cronCampo(f[3],1,12),cronCampo(f[4],0,7)];
+ const libreDm=f[2]==="*",libreDs=f[4]==="*";const d=new Date(desde.getTime());d.setSeconds(0,0);d.setMinutes(d.getMinutes()+1);
+ for(let dias=0;dias<400;dias++){const okDia=me.has(d.getMonth()+1)&&(libreDm&&libreDs?true:libreDm?ds.has(d.getDay()):libreDs?dm.has(d.getDate()):(dm.has(d.getDate())||ds.has(d.getDay())));
+  if(okDia){for(let h=d.getHours();h<24;h++){if(!ho.has(h))continue;for(let m=(h===d.getHours()?d.getMinutes():0);m<60;m++){if(mi.has(m)){const r=new Date(d);r.setHours(h,m,0,0);return r}}}}
+  d.setDate(d.getDate()+1);d.setHours(0,0,0,0)}}catch(e){}return null}
+function falta(ms){if(ms<0)return "ahora";const m=Math.floor(ms/60000),h=Math.floor(m/60),dd=Math.floor(h/24);
+ return dd?dd+" d "+(h%24)+" h":h?h+" h "+(m%60)+" min":m?m+" min "+Math.floor(ms/1000)%60+" s":Math.floor(ms/1000)+" s"}
+function hace(iso){if(!iso)return "nunca";const ms=Date.now()-new Date(iso).getTime();if(isNaN(ms))return esc(iso);return "hace "+falta(ms)}
+const DIAS=["dom","lun","mar","mié","jue","vie","sáb"];
+function vTareas(){const t=D.tareas,ahora=new Date(),grupos={};
+ for(const x of t.items||[])(grupos[x.p||"Otros"]=grupos[x.p||"Otros"]||[]).push(x);
+ let h='<div class=grid style="grid-template-columns:repeat(auto-fill,minmax(520px,1fr))">';
+ for(const[p,xs]of Object.entries(grupos)){h+='<div class=card style="border-left-color:'+(xs.some(x=>x.e==="falló")?COL.rojo:COL.verde)+'"><h3>'+esc(p)+' <small style="color:var(--s)">'+xs.length+' tarea(s)</small></h3><table>';
+  for(const x of xs){let px=x.x?new Date(x.x):null;if(!px||isNaN(px)||px<ahora)px=proxima(x.c,ahora);
+   const col=x.e==="falló"?COL.rojo:x.e==="bien"?COL.verde:x.e==="apagada"?COL.gris:COL.amarillo;
+   h+='<tr><td style="color:'+col+'">●</td><td><b>'+esc(x.n)+'</b><div class=tx>última: '+hace(x.u)+' · '+esc(x.e||"")+'</div></td><td style="white-space:nowrap">'+(px?DIAS[px.getDay()]+" "+px.toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"–")
+     +'<div class=tx>faltan <b data-hasta="'+(px?px.getTime():"")+'">'+(px?falta(px-ahora):"–")+'</b></div></td></tr>'}
+  h+='</table></div>'}
+ return h+'</div><div class=tx style="margin-top:10px">Lista actualizada: '+esc(t.hora||t.recibido||"")+'</div>'}
+setInterval(()=>{document.querySelectorAll("[data-hasta]").forEach(e=>{const v=+e.dataset.hasta;if(v)e.textContent=falta(v-Date.now())})},1000);
 
 // ---------- Pamela y Noticias
 function vPamela(){const p=D?.pamela;if(!p)return '<div class=vacio>Pamela todavía no publicó su resumen.<br><small>Lo manda a las 7:30 y a las 14:00.</small></div>';

@@ -52,8 +52,9 @@ def traer(url, timeout=20):
         return r.read().decode("utf-8", "replace")
 
 
-def ntfy_ultimo(tema):
-    """Ultimo mensaje publicado en el canal (ntfy guarda unas 12 horas). Devuelve dict o None."""
+def ntfy_ultimo(tema, etiqueta=None):
+    """Ultimo mensaje publicado en el canal (ntfy guarda unas 12 horas). Devuelve dict o None.
+    Con etiqueta: solo los mensajes que la llevan; sin etiqueta: solo los que no llevan ninguna."""
     if not tema:
         return None
     ultimo = None
@@ -62,8 +63,10 @@ def ntfy_ultimo(tema):
             m = json.loads(l)
         except ValueError:
             continue
-        if m.get("event") == "message" and m.get("message"):
-            ultimo = m
+        tags = m.get("tags") or []
+        if (etiqueta in tags) if etiqueta else not tags:
+            if m.get("event") == "message" and m.get("message"):
+                ultimo = m
     if not ultimo:
         return None
     try:
@@ -117,7 +120,7 @@ def main():
     alarma = OUT + "/alarma.wav"
     if not os.path.exists(alarma):
         hacer_alarma(alarma)
-    cache = {"pamela": None, "noticias": None}
+    cache = {"pamela": None, "noticias": None, "tareas": None}
     ult_lento, ult_sonido, vistas = 0, 0, set()
     while True:
         c = cfg()
@@ -128,9 +131,10 @@ def main():
             except Exception as e:
                 clientes.append({"nombre": nombre, "ok": False, "error": f"no responde ({type(e).__name__})"})
         if time.time() - ult_lento > 600:      # Pamela y Noticias: cada 10 minutos
-            for k, tema in (("pamela", c.get("NTFY_PAMELA")), ("noticias", c.get("NTFY_NOTICIAS"))):
+            for k, tema, etiqueta in (("pamela", c.get("NTFY_PAMELA"), None), ("noticias", c.get("NTFY_NOTICIAS"), None),
+                                      ("tareas", c.get("NTFY_PAMELA"), "tareas")):
                 try:
-                    nuevo = ntfy_ultimo(tema)
+                    nuevo = ntfy_ultimo(tema, etiqueta)
                     if nuevo:
                         cache[k] = nuevo
                 except Exception:
@@ -158,7 +162,7 @@ def main():
             ult_sonido = time.time()
         vistas = claves
         escribir({"hora": time.strftime("%d/%m/%Y %H:%M:%S"), "sitios": sitios.get("sitios", []), "sitios_hora": sitios.get("hora", ""),
-                  "clientes": clientes, "alertas": alertas, "pamela": cache["pamela"], "noticias": cache["noticias"],
+                  "clientes": clientes, "alertas": alertas, "pamela": cache["pamela"], "noticias": cache["noticias"], "tareas": cache["tareas"],
                   "rotar_cada": int(c.get("SEGUNDOS_POR_PANTALLA", "20") or 20), "version": version()})
         time.sleep(30)
 
