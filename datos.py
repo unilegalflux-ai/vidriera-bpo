@@ -52,6 +52,49 @@ def traer(url, timeout=20):
         return r.read().decode("utf-8", "replace")
 
 
+NOMBRES = {"job_confirmar_pedidos_web": "Confirmar pedidos web", "job_informe_matutino": "Informe de la mañana",
+           "job_monitor_pedidos": "Monitor de pedidos", "job_remitos_trabados_tick": "Remitos trabados",
+           "job_enriquez_tick": "Logística Enríquez", "job_cola_pdf": "Cola de remitos PDF", "job_reprocesar_cola": "Reintentos",
+           "job_chequeo_saldo_ia_tick": "Saldo de la IA", "job_reclamos_sin_acusar_tick": "Reclamos sin acusar",
+           "job_control_diario_tick": "Control diario", "job_digest_alertas": "Resumen de alertas", "job_cierre_dia_tick": "Cierre del día",
+           "job_insumos_tick": "Insumos", "job_plan_produccion": "Plan de producción", "job_compras_semana_tick": "Lista de compras",
+           "job_liquidacion_semanal_tick": "Liquidación semanal", "job_backup_data": "Copia de seguridad",
+           "job_webhook_watchdog": "Vigilante de Telegram", "job_alerta_stock_bajo": "Stock bajo",
+           "job_recepcion_proactiva": "Recepción de mercadería", "job_guard_conteo_ausente_tick": "Conteo ausente"}
+
+
+def nombre_trabajo(n):
+    if n in NOMBRES:
+        return NOMBRES[n]
+    n = n.replace("job_", "").replace("_tick", "").replace("_", " ")
+    return n[:1].upper() + n[1:]
+
+
+def desde_health(nombre, d):
+    """Sistema sin GET /api/v1/vidriera: arma la vidriera con su /health publico (trabajos y si fallaron)."""
+    jobs = d.get("jobs") or []
+    mal = [j for j in jobs if j.get("estado") != "ok" or j.get("error")]
+    odoo = d.get("odoo") or {}
+    tg = d.get("telegram") or {}
+    alertas = [{"texto": f"{nombre_trabajo(j.get('nombre', ''))}: {(j.get('error') or j.get('estado') or 'falló')[:90]}", "desde": j.get("ultima_corrida_art", "")} for j in mal]
+    if isinstance(odoo, dict) and odoo.get("online") is False:
+        alertas.append({"texto": "Odoo no responde", "desde": ""})
+    if (tg.get("mas_viejo_min") or 0) > 15:
+        alertas.append({"texto": f"Telegram atrasado: {tg.get('cola_pendientes', 0)} mensaje(s) sin salir", "desde": ""})
+    ultima = max((j.get("ultima_corrida_art", "") for j in jobs), key=lambda x: (x[3:5], x[:2], x[6:]), default="")
+    estado = "falla" if alertas else "bien"
+    return {"cliente": nombre, "hora": time.strftime("%d/%m/%Y %H:%M"), "estado": estado, "alertas": alertas,
+            "tarjetas": [{"titulo": "Trabajos de Hermes", "estado": estado,
+                          "texto": "Todavía no tiene vidriera propia: se ve el estado de sus trabajos automáticos.",
+                          "numeros": [{"valor": f"{len(jobs) - len(mal)}/{len(jobs)}", "etiqueta": "andan bien"},
+                                      {"valor": str(len(mal)), "etiqueta": "con error"},
+                                      {"valor": ultima or "–", "etiqueta": "última actividad"},
+                                      {"valor": "sí" if odoo.get("online", True) else "NO", "etiqueta": "Odoo en línea"}]}],
+            "eventos": [], "mapa": [],
+            "agentes": [{"nombre": nombre_trabajo(j.get("nombre", "")), "cada": j.get("intervalo", ""),
+                         "ultima": j.get("ultima_corrida_art", ""), "estado": "falló" if j in mal else "bien"} for j in jobs]}
+
+
 def ntfy_ultimo(tema, etiqueta=None):
     """Ultimo mensaje publicado en el canal (ntfy guarda unas 12 horas). Devuelve dict o None.
     Con etiqueta: solo los mensajes que la llevan; sin etiqueta: solo los que no llevan ninguna."""
@@ -127,7 +170,10 @@ def main():
         clientes = []
         for nombre, url in lista("vidrieras.txt"):
             try:
-                clientes.append({"nombre": nombre, "ok": True, "data": json.loads(traer(url))})
+                d = json.loads(traer(url))
+                if "jobs" in d and "tarjetas" not in d:
+                    d = desde_health(nombre, d)
+                clientes.append({"nombre": nombre, "ok": True, "data": d})
             except Exception as e:
                 clientes.append({"nombre": nombre, "ok": False, "error": f"no responde ({type(e).__name__})"})
         if time.time() - ult_lento > 600:      # Pamela y Noticias: cada 10 minutos
