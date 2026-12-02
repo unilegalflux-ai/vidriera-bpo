@@ -112,10 +112,14 @@ def ntfy_ultimo(tema, etiqueta=None):
                 ultimo = m
     if not ultimo:
         return None
+    texto = ultimo["message"]
+    adj = ultimo.get("attachment") or {}
+    if adj.get("url") and (str(adj.get("name", "")).endswith(".json") or "json" in str(adj.get("type", ""))):
+        texto = traer(adj["url"])  # mensajes de mas de 4 KB: ntfy los guarda como archivo (dura 3 horas)
     try:
-        d = json.loads(ultimo["message"])
+        d = json.loads(texto)
     except ValueError:
-        d = {"texto": ultimo["message"]}
+        d = {"texto": texto}
     d.setdefault("recibido", time.strftime("%d/%m %H:%M", time.localtime(ultimo.get("time", time.time()))))
     return d
 

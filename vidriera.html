@@ -38,6 +38,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px 8px;border-bottom:1p
 .pam h2{margin:0 0 10px;font-size:20px}.pam li{margin-bottom:10px}.pam .paso{color:var(--s);font-size:15px}
 .not{columns:2;column-gap:22px}.not article{break-inside:avoid;background:var(--p);border:1px solid var(--b);border-radius:12px;padding:12px 14px;margin-bottom:14px}
 .not h3{margin:0 0 4px;font-size:19px}.not .f{color:var(--azul);font-size:14px}.not p{margin:6px 0 0;font-size:16px}.not .pq{color:var(--s);font-size:15px}
+table.au td,table.au th{padding:3px 6px;font-size:14px;white-space:nowrap}table.au td:nth-child(2){white-space:normal}table.au .g{color:var(--s);font-size:13px}table.au .cl{font-size:11px;background:#334;border-radius:6px;padding:1px 6px}table.au .nec{color:var(--amar);font-size:12px}
 footer{position:fixed;right:14px;bottom:6px;color:#56636f;font-size:12px}
 </style>
 </head>
@@ -67,9 +68,10 @@ const VISTAS=[
  {id:"pedidos",titulo:"Pedidos, remitos y Vendedor Hermes",hay:()=>tarjetas(t=>esPedido(t)).length,pintar:vPedidos},
  {id:"prev",titulo:"Preventistas",hay:()=>tarjetas(t=>t.includes("🧑‍💼")).length,pintar:vPrev},
  {id:"capt",titulo:"Captación y redes",hay:()=>tarjetas(t=>/captaci|redes|publica/i.test(t)).length,pintar:vCapt},
- {id:"tareas",titulo:"Tareas programadas de Claude",hay:()=>(D?.tareas?.items||[]).length,pintar:vTareas},
- {id:"solo",titulo:"Lo que corre solo y bitácora",hay:()=>clientesOk().some(c=>(c.data.agentes||[]).length||(c.data.eventos||[]).length),pintar:vSolo},
+ {id:"bitacora",titulo:"Bitácora de hoy",hay:()=>eventos(()=>true,1).length,pintar:vBitacora},
 ];
+// una pantalla de automatizaciones por proyecto (se arma sola con los agentes de cada sistema y las tareas de Claude)
+function vistasAhora(){return VISTAS.concat(Object.keys(automatizaciones()).map(p=>({id:"auto-"+p,titulo:"Automatizaciones · "+p,hay:()=>true,pintar:()=>vAuto(p)})))}
 const esReparto=t=>t.includes("🚚")||/reparto|circuito|chofer/i.test(t);
 const esPedido=t=>/pedido|venta|vendedor|whatsapp|remito|devoluci/i.test(t);
 function mapa(...tipos){return clientesOk().flatMap(c=>(c.data.mapa||[]).filter(m=>tipos.includes(m.tipo)).map(m=>({...m,cliente:c.nombre})))}
@@ -127,6 +129,51 @@ function vTareas(){const t=D.tareas,ahora=new Date(),grupos={};
  return h+'</div><div class=tx style="margin-top:10px">Lista actualizada: '+esc(t.hora||t.recibido||"")+'</div>'}
 setInterval(()=>{document.querySelectorAll("[data-hasta]").forEach(e=>{const v=+e.dataset.hasta;if(v)e.textContent=falta(v-Date.now())})},1000);
 
+function vBitacora(){return tablaEv(eventos(()=>true,24))}
+const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
+// "10 min", "2 h", "1 día", "1 semana", "1 mes", "30 s" -> milisegundos
+function cadaMs(c){const m=String(c||"").toLowerCase().match(/(\d+(?:[.,]\d+)?)\s*(sem|seg|min|mes|hora|día|dia|h|d|s|m\b)/);if(!m)return 0;const n=parseFloat(m[1].replace(",","."));
+ const u=m[2];return n*(u.startsWith("s")&&!u.startsWith("sem")?1e3:u.startsWith("min")||u==="m"?6e4:u.startsWith("h")?36e5:u.startsWith("d")?864e5:u.startsWith("sem")?6048e5:2592e6)}
+// "02/12 09:33", "09:33", "02/12/2026 09:33" o ISO -> Date
+function fecha(t){if(!t)return null;const ahora=new Date();let m=String(t).match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s+(\d{1,2}):(\d{2})/);
+ if(m){const d=new Date(m[3]?+m[3]:ahora.getFullYear(),+m[2]-1,+m[1],+m[4],+m[5]);if(!m[3]&&d-ahora>864e5*30)d.setFullYear(d.getFullYear()-1);return d}
+ m=String(t).match(/^(\d{1,2}):(\d{2})$/);if(m){const d=new Date();d.setHours(+m[1],+m[2],0,0);return d}
+ const d=new Date(t);return isNaN(d)?null:d}
+const DSEM=["dom","lun","mar","mié","jue","vie","sáb"];
+function cronTexto(c){const f=String(c||"").replace(/^CRON_TZ=\S+\s+/,"").trim().split(/\s+/);if(f.length<5)return c||"";
+ if(!/^\d+$/.test(f[0])||!/^[\d,]+$/.test(f[1]))return f.join(" ");
+ const hs=f[1].split(",").map(h=>h.padStart(2,"0")+":"+f[0].padStart(2,"0")).join(", ");
+ let dias=f[4]==="*"?"todos los días":f[4]==="1-5"?"lun a vie":f[4].split(",").map(x=>DSEM[+x%7]||x).join(", ");
+ if(f[2]!=="*")dias="el día "+f[2]+" de cada mes";return hs+" · "+dias}
+// junta por proyecto: agentes de los sistemas + tareas programadas de Claude
+function automatizaciones(){const g={},nombres={};
+ for(const c of clientesOk()){nombres[norm(c.nombre)]=c.nombre;const ref=fecha(c.data.hora);for(const a of c.data.agentes||[])(g[c.nombre]=g[c.nombre]||[]).push({...a,origen:"sistema",ref})}
+ for(const x of D?.tareas?.items||[]){const p=nombres[norm(x.p)]||x.p||"Otros";
+  (g[p]=g[p]||[]).push({nombre:x.n,cada:cronTexto(x.c),cron:x.c,proxima:x.x,ultima:x.u,destino:x.d,necesita:x.r,estado:x.e,origen:"claude"})}
+ return g}
+// estado de cada fila: caida / ver / ok / apagada, y la próxima vez que toca
+function evaluar(a,ahora){let px=fecha(a.proxima);const ul=fecha(a.ultima),ms=cadaMs(a.cada);
+ if(!px||px<ahora){if(a.cron)px=proxima(a.cron,ahora);else if(ul&&ms){px=new Date(ul.getTime()+ms);}}
+ const e=norm(a.estado);let st=["fallo","falla","caida","error"].includes(e)?"caida":e==="apagada"?"apagada":e==="atencion"?"ver":"ok";
+ let nota="";const base=a.ref&&a.ref<ahora?a.ref:ahora;if(st==="ok"&&!a.cron&&ul&&ms&&base-ul>ms+Math.max(5*6e4,ms*0.5)){st="ver";nota="atrasada"}
+ if(e==="sin correr"){st="ver";nota="nunca corrió"}
+ if(px&&px<ahora)px=ahora;return{st,px,nota}}
+const ST={caida:["Caída",COL.rojo],ver:["Hay que verla",COL.amarillo],ok:["Operativa",COL.verde],apagada:["Apagada",COL.gris]};
+function vAuto(p){const ahora=new Date(),filas=(automatizaciones()[p]||[]).map(a=>({a,...evaluar(a,ahora)}));
+ const orden={caida:0,ver:1,ok:2,apagada:3};filas.sort((x,y)=>orden[x.st]-orden[y.st]||((x.px?x.px.getTime():9e15)-(y.px?y.px.getTime():9e15)));
+ const cuenta=k=>filas.filter(f=>f.st===k).length;
+ let h='<div style="display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap">'+["caida","ver","ok","apagada"].filter(k=>cuenta(k)).map(k=>'<span class=pill style="background:'+ST[k][1]+';color:'+(k==="ver"?"#111":"#fff")+';font-size:16px;padding:4px 14px">'+cuenta(k)+' '+ST[k][0].toLowerCase()+'</span>').join("")+'</div>';
+ const fd=d=>d?d.toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(",",""):"nunca";
+ const fila=f=>{const a=f.a,ul=fecha(a.ultima);return '<tr><td style="color:'+ST[f.st][1]+'">●</td><td><b>'+esc(a.nombre)+'</b>'+(a.origen==="claude"?' <span class=cl>Claude</span>':'')
+  +(f.st!=="ok"?' <span style="color:'+ST[f.st][1]+'">'+esc(ST[f.st][0]+(f.nota?" · "+f.nota:""))+'</span>':'')+(a.necesita?' <span class=nec>necesita: '+esc(a.necesita)+'</span>':'')+'</td>'
+  +'<td class=g>'+esc(a.cada||"–")+'</td><td class=g>'+esc(ul?fd(ul):(a.ultima||"nunca"))+'</td>'
+  +'<td>'+(f.px?'<b data-hasta="'+f.px.getTime()+'">'+falta(f.px-ahora)+'</b>':'–')+'</td><td class=g>'+esc(a.destino||"–")+'</td></tr>'};
+ const cab='<tr><th></th><th>Automatización</th><th>Cada</th><th>Última</th><th>Próxima en</th><th>Se envía a</th></tr>';
+ const max=29,mitad=Math.ceil(Math.min(filas.length,max*2)/2),A=filas.slice(0,mitad),B=filas.slice(mitad,max*2),resto=filas.length-A.length-B.length;
+ h+='<div class=dos style="grid-template-columns:1fr 1fr;height:auto"><table class=au>'+cab+A.map(fila).join("")+'</table><table class=au>'+(B.length?cab+B.map(fila).join(""):"")+'</table></div>';
+ if(resto>0)h+='<div class=tx>y '+resto+' más operativas</div>';
+ return h}
+
 // ---------- Pamela y Noticias
 function vPamela(){const p=D?.pamela;if(!p)return '<div class=vacio>Pamela todavía no publicó su resumen.<br><small>Lo manda a las 7:30 y a las 14:00.</small></div>';
  if(p.texto&&!p.urgentes)return '<div class=card><h3>Pamela · '+esc(p.recibido)+'</h3><div style="white-space:pre-wrap">'+esc(p.texto)+'</div></div>';
@@ -146,7 +193,7 @@ function pintar(forzar){if(!D)return;
  document.querySelectorAll("#modo span").forEach(s=>s.classList.toggle("on",+s.dataset.m===modo));
  pie.textContent="Datos: "+(D.hora||"")+" · teclas 1 2 3 · ← → cambiar · espacio "+(pausa?"(PAUSADO)":"pausa");
  let titulo,h;
- if(modo===1){const vs=VISTAS.filter(v=>{try{return v.hay()}catch(e){return false}});idx=((idx%vs.length)+vs.length)%vs.length;const v=vs[idx];titulo=v.titulo+" ("+(idx+1)+"/"+vs.length+")";
+ if(modo===1){const vs=vistasAhora().filter(v=>{try{return v.hay()}catch(e){return false}});idx=((idx%vs.length)+vs.length)%vs.length;const v=vs[idx];titulo=v.titulo+" ("+(idx+1)+"/"+vs.length+")";
   const nueva=v.id+"|"+JSON.stringify(D.clientes)+"|"+JSON.stringify(D.sitios);if(!forzar&&nueva===firma)return;firma=nueva;h=v.pintar()}
  else if(modo===2){titulo="Pamela: proyectos y pendientes";h=vPamela();firma=""}else{titulo="Noticias útiles (fuentes confiables)";h=vNoticias();firma=""}
  vista.textContent=titulo;main.innerHTML=h}
