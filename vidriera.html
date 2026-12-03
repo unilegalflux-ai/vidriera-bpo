@@ -494,7 +494,7 @@ function pintar(forzar){if(!D)return;
  let cv=[];try{cv=controlesVivo()}catch(e){}const al=(D.alertas||[]).concat(cv.filter(c=>c.grav>=3).map(c=>({de:c.proy+" (control)",texto:c.txt,desde:""})));document.body.classList.toggle("alerta-on",al.length>0);alertas.classList.toggle("on",al.length>0);
  window.AL=al.map(a=>"⚠ "+a.de+": "+a.texto+(a.desde?" (desde "+a.desde+")":""));mostrarAlerta();
  document.querySelectorAll("#modo span").forEach(s=>s.classList.toggle("on",+s.dataset.m===modo));
- pie.textContent="Datos: "+(D.hora||"")+" · tocá 1 2 3 para cambiar de modo, ◀ ▶ para cambiar de pantalla, ⏸ para pausar (o con el teclado)"+(pausa?" · PAUSADO":"");document.getElementById("bp").classList.toggle("on",pausa);document.getElementById("bp").textContent=pausa?"▶ seguir":"⏸";
+ pie.textContent="Pantalla versión "+VERSION_PANTALLA+" · Datos: "+(D.hora||"")+" · tocá 1 2 3 para cambiar de modo, ◀ ▶ para cambiar de pantalla, ⏸ para pausar (o con el teclado)"+(pausa?" · PAUSADO":"");document.getElementById("bp").classList.toggle("on",pausa);document.getElementById("bp").textContent=pausa?"▶ seguir":"⏸";
  let titulo,h;
  if(modo===1){const vs=vistasAhora().filter(v=>{try{return v.hay()}catch(e){return false}});idx=((idx%vs.length)+vs.length)%vs.length;const v=vs[idx];titulo=v.titulo+" ("+(idx+1)+"/"+vs.length+")";
   const nueva=v.id+"|"+JSON.stringify(D.clientes)+"|"+JSON.stringify(D.sitios);if(!forzar&&nueva===firma)return;firma=nueva;h=v.pintar()}
@@ -502,7 +502,7 @@ function pintar(forzar){if(!D)return;
  vista.textContent=titulo;main.innerHTML='<div id=aj style="height:100%">'+h+'</div>';ajustar()}
 // si no entra en la pantalla, achica todo un poco en vez de cortarlo
 function ajustar(n=0){requestAnimationFrame(()=>{const aj=document.getElementById("aj");if(!aj||n>12)return;const r=main.clientHeight/main.scrollHeight;if(r<0.999){const z=(parseFloat(aj.style.zoom)||1)*Math.max(0.85,r*0.98);if(z<0.55)return;aj.style.zoom=z;ajustar(n+1)}})}
-let alI=0;function mostrarAlerta(){const L=window.AL||[];if(!L.length){alertasTx.textContent="";return}alI=alI%L.length;alertasTx.textContent=(L.length>1?"("+(alI+1)+"/"+L.length+") ":"")+L[alI]}
+const VERSION_PANTALLA="03/12 16:05";let alI=0;function mostrarAlerta(){const L=window.AL||[];if(!L.length){alertasTx.textContent="";return}alI=alI%L.length;alertasTx.textContent=(L.length>1?"("+(alI+1)+"/"+L.length+") ":"")+L[alI]}
 // 03/12/2026 (pedido de N): cada alerta queda el tiempo necesario para leerla (8 a 25 s según el largo)
 (function rotarAl(){const t=(window.AL||[])[alI%Math.max(1,(window.AL||[]).length)]||"";setTimeout(()=>{alI++;mostrarAlerta();rotarAl()},Math.min(25000,Math.max(8000,t.length*70)))})();
 function siguiente(n){idx+=n;pintar(true)}
