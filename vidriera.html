@@ -71,11 +71,23 @@ const VISTAS=[
  {id:"bitacora",titulo:"Bitácora de hoy",hay:()=>eventos(()=>true,1).length,pintar:vBitacora},
 ];
 // una pantalla de automatizaciones por proyecto (se arma sola con los agentes de cada sistema y las tareas de Claude)
-function vistasAhora(){return VISTAS.concat(Object.keys(automatizaciones()).map(p=>({id:"auto-"+p,titulo:"Automatizaciones · "+p,hay:()=>true,pintar:()=>vAuto(p)})))}
+const POR_PAG=32;
+function vistasAhora(){const g=automatizaciones(),v=[];for(const p of Object.keys(g)){const n=Math.max(1,Math.ceil(g[p].length/POR_PAG));
+ for(let i=0;i<n;i++)v.push({id:"auto-"+p+"-"+i,titulo:"Automatizaciones · "+p+(n>1?" ("+(i+1)+" de "+n+")":""),hay:()=>true,pintar:()=>vAuto(p,i)})}return VISTAS.concat(v)}
 const esReparto=t=>t.includes("🚚")||/reparto|circuito|chofer/i.test(t);
 const esPedido=t=>/pedido|venta|vendedor|whatsapp|remito|devoluci/i.test(t);
 function mapa(...tipos){return clientesOk().flatMap(c=>(c.data.mapa||[]).filter(m=>tipos.includes(m.tipo)).map(m=>({...m,cliente:c.nombre})))}
-function card(t,conCliente){const n=(t.numeros||[]).slice(0,4).map(x=>'<div><b>'+esc(x.valor)+'</b><small>'+esc(x.etiqueta)+'</small></div>').join("");
+// tarjeta del reparto: selfie del día, vehículo y paradas una debajo de otra
+function cardReparto(t,conCliente){const n=(t.numeros||[]).slice(0,4).map(x=>'<div><b>'+esc(x.valor)+'</b><small>'+esc(x.etiqueta)+'</small></div>').join("");
+ const foto=/^https:\/\//.test(t.foto||"")?'<img src="'+esc(t.foto)+'" alt="" style="width:110px;height:110px;object-fit:cover;border-radius:50%;border:3px solid var(--b)">'
+  :'<div style="width:110px;height:110px;border-radius:50%;background:#2a2f3a;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;color:var(--s)">sin selfie<br>todavía</div>';
+ const veh=t.vehiculo&&typeof t.vehiculo==="object"?[t.vehiculo.marca,t.vehiculo.modelo,t.vehiculo.color].filter(Boolean).join(" "):(t.vehiculo||"");
+ const pat='<div class=tx>🚗 Patente <b>'+esc(t.patente||"sin declarar")+'</b>'+(veh?' · '+esc(veh):'')+'</div>';
+ const pasos=String(t.texto||"").split(" · ").filter(Boolean).map(x=>{const mal=/⚠|problema|no atiende|rechaz|faltó|falto/i.test(x),ahora=/^ahora|🔵/i.test(x);
+  return '<div style="padding:2px 0;'+(ahora?'color:var(--azul,#4c8dff);font-weight:700':mal?'color:var(--rojo,#e5484d)':'')+'">'+esc(x)+'</div>'}).join("");
+ return '<div class="card '+esc(t.estado)+'"><div style="display:flex;gap:14px;align-items:center">'+foto+'<div><h3 style="margin:0">'+esc(t.titulo)+(conCliente&&t.cliente?' <small style="color:var(--s)">· '+esc(t.cliente)+'</small>':'')+'</h3>'+pat+'</div></div>'
+  +'<div class=nums>'+n+'</div><div style="font-size:14px;margin-top:6px;columns:2;column-gap:18px">'+pasos+'</div></div>'}
+function card(t,conCliente){if("patente" in t||"vehiculo" in t)return cardReparto(t,conCliente);const n=(t.numeros||[]).slice(0,4).map(x=>'<div><b>'+esc(x.valor)+'</b><small>'+esc(x.etiqueta)+'</small></div>').join("");
  const foto=/^https:\/\//.test(t.foto||"")?'<img src="'+esc(t.foto)+'" alt="" style="float:right;width:72px;height:72px;object-fit:cover;border-radius:50%;margin-left:10px;border:2px solid var(--b)">':'';
  return '<div class="card '+esc(t.estado)+'">'+foto+'<h3>'+esc(t.titulo)+(conCliente&&t.cliente?' <small style="color:var(--s)">· '+esc(t.cliente)+'</small>':'')+'</h3>'+(t.texto?'<div class=tx>'+esc(t.texto)+'</div>':'')+'<div class=nums>'+n+'</div></div>'}
 const ESTADO_TX={ok:"en línea",caido:"CAÍDO","sin-red":"sin internet",atencion:"lento o con problemas"};
@@ -132,44 +144,46 @@ setInterval(()=>{document.querySelectorAll("[data-hasta]").forEach(e=>{const v=+
 function vBitacora(){return tablaEv(eventos(()=>true,24))}
 const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
 // "10 min", "2 h", "1 día", "1 semana", "1 mes", "30 s" -> milisegundos
-function cadaMs(c){const m=String(c||"").toLowerCase().match(/(\d+(?:[.,]\d+)?)\s*(sem|seg|min|mes|hora|día|dia|h|d|s|m\b)/);if(!m)return 0;const n=parseFloat(m[1].replace(",","."));
+function cadaMs(c){const m=String(c||"").toLowerCase().match(/^\s*(?:cada\s+)?(\d+(?:[.,]\d+)?)\s*(sem|seg|min|mes|hora|día|dia|h|d|s|m)/);if(!m)return 0;const n=parseFloat(m[1].replace(",","."));
  const u=m[2];return n*(u.startsWith("s")&&!u.startsWith("sem")?1e3:u.startsWith("min")||u==="m"?6e4:u.startsWith("h")?36e5:u.startsWith("d")?864e5:u.startsWith("sem")?6048e5:2592e6)}
 // "02/12 09:33", "09:33", "02/12/2026 09:33" o ISO -> Date
-function fecha(t){if(!t)return null;const ahora=new Date();let m=String(t).match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s+(\d{1,2}):(\d{2})/);
- if(m){const d=new Date(m[3]?+m[3]:ahora.getFullYear(),+m[2]-1,+m[1],+m[4],+m[5]);if(!m[3]&&d-ahora>864e5*30)d.setFullYear(d.getFullYear()-1);return d}
+function fecha(t,fut){if(!t)return null;const ahora=new Date();let m=String(t).match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s+(\d{1,2}):(\d{2})/);
+ if(m){const d=new Date(m[3]?+m[3]:ahora.getFullYear(),+m[2]-1,+m[1],+m[4],+m[5]);if(!m[3]&&!fut&&d-ahora>864e5*30)d.setFullYear(d.getFullYear()-1);if(!m[3]&&fut&&ahora-d>864e5*200)d.setFullYear(d.getFullYear()+1);return d}
  m=String(t).match(/^(\d{1,2}):(\d{2})$/);if(m){const d=new Date();d.setHours(+m[1],+m[2],0,0);return d}
  const d=new Date(t);return isNaN(d)?null:d}
 const DSEM=["dom","lun","mar","mié","jue","vie","sáb"];
 function cronTexto(c){const f=String(c||"").replace(/^CRON_TZ=\S+\s+/,"").trim().split(/\s+/);if(f.length<5)return c||"";
- if(!/^\d+$/.test(f[0])||!/^[\d,]+$/.test(f[1]))return f.join(" ");
- const hs=f[1].split(",").map(h=>h.padStart(2,"0")+":"+f[0].padStart(2,"0")).join(", ");
- let dias=f[4]==="*"?"todos los días":f[4]==="1-5"?"lun a vie":f[4].split(",").map(x=>DSEM[+x%7]||x).join(", ");
+ if(!/^\d+$/.test(f[0]))return f.join(" ");
+ const dia=x=>x.split(",").map(r=>r.includes("-")?r.split("-").map(y=>DSEM[+y%7]).join(" a "):DSEM[+r%7]||r).join(", ");
+ let hs;if(/^[\d,]+$/.test(f[1]))hs=f[1].split(",").map(h=>h.padStart(2,"0")+":"+f[0].padStart(2,"0")).join(", ");
+ else if(/^\d+-\d+$/.test(f[1]))hs="cada hora de "+f[1].replace("-"," a ")+" h (min "+f[0]+")";else if(f[1]==="*")hs="cada hora (min "+f[0]+")";else return f.join(" ");
+ let dias=f[4]==="*"?"todos los días":dia(f[4]);
  if(f[2]!=="*")dias="el día "+f[2]+" de cada mes";return hs+" · "+dias}
 // junta por proyecto: agentes de los sistemas + tareas programadas de Claude
 function automatizaciones(){const g={},nombres={};
  for(const c of clientesOk()){nombres[norm(c.nombre)]=c.nombre;const ref=fecha(c.data.hora);for(const a of c.data.agentes||[])(g[c.nombre]=g[c.nombre]||[]).push({...a,origen:"sistema",ref})}
  for(const x of D?.tareas?.items||[]){const p=nombres[norm(x.p)]||x.p||"Otros";
-  (g[p]=g[p]||[]).push({nombre:x.n,cada:cronTexto(x.c),cron:x.c,proxima:x.x,ultima:x.u,destino:x.d,necesita:x.r,estado:x.e,origen:"claude"})}
+  (g[p]=g[p]||[]).push({nombre:x.n,cada:cronTexto(x.c),cron:x.c,proxima:x.x,ultima:x.u,que:x.q,destino:x.d,necesita:x.r,estado:x.e,origen:"claude"})}
  return g}
 // estado de cada fila: caida / ver / ok / apagada, y la próxima vez que toca
-function evaluar(a,ahora){let px=fecha(a.proxima);const ul=fecha(a.ultima),ms=cadaMs(a.cada);
+function evaluar(a,ahora){let px=fecha(a.proxima,true);const ul=fecha(a.ultima),ms=cadaMs(a.cada);
  if(!px||px<ahora){if(a.cron)px=proxima(a.cron,ahora);else if(ul&&ms){px=new Date(ul.getTime()+ms);}}
- const e=norm(a.estado);let st=["fallo","falla","caida","error"].includes(e)?"caida":e==="apagada"?"apagada":e==="atencion"?"ver":"ok";
+ const e=norm(a.estado);let st=["fallo","falla","caida","error"].includes(e)?"caida":e==="apagada"?"apagada":["atencion","falta algo"].includes(e)?"ver":e==="sin datos"?"sd":"ok";
  let nota="";const base=a.ref&&a.ref<ahora?a.ref:ahora;if(st==="ok"&&!a.cron&&ul&&ms&&base-ul>ms+Math.max(5*6e4,ms*0.5)){st="ver";nota="atrasada"}
- if(e==="sin correr"){st="ver";nota="nunca corrió"}
- if(px&&px<ahora)px=ahora;return{st,px,nota}}
-const ST={caida:["Caída",COL.rojo],ver:["Hay que verla",COL.amarillo],ok:["Operativa",COL.verde],apagada:["Apagada",COL.gris]};
-function vAuto(p){const ahora=new Date(),filas=(automatizaciones()[p]||[]).map(a=>({a,...evaluar(a,ahora)}));
- const orden={caida:0,ver:1,ok:2,apagada:3};filas.sort((x,y)=>orden[x.st]-orden[y.st]||((x.px?x.px.getTime():9e15)-(y.px?y.px.getTime():9e15)));
+ if(e==="sin correr"){st="ver";nota="nunca corrió"}if(e==="falta algo")nota="falta algo";
+ if(px&&px<ahora)px=ahora;if(st==="apagada")px=null;return{st,px,nota}}
+const ST={caida:["Caída",COL.rojo],ver:["Hay que verla",COL.amarillo],ok:["Operativa",COL.verde],sd:["Sin datos",COL.gris],apagada:["Apagada",COL.gris]};
+function vAuto(p,pag=0){const ahora=new Date(),filas=(automatizaciones()[p]||[]).map(a=>({a,...evaluar(a,ahora)}));
+ const orden={caida:0,ver:1,ok:2,sd:3,apagada:4};filas.sort((x,y)=>orden[x.st]-orden[y.st]||((x.px?x.px.getTime():9e15)-(y.px?y.px.getTime():9e15)));
  const cuenta=k=>filas.filter(f=>f.st===k).length;
- let h='<div style="display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap">'+["caida","ver","ok","apagada"].filter(k=>cuenta(k)).map(k=>'<span class=pill style="background:'+ST[k][1]+';color:'+(k==="ver"?"#111":"#fff")+';font-size:16px;padding:4px 14px">'+cuenta(k)+' '+ST[k][0].toLowerCase()+'</span>').join("")+'</div>';
+ let h='<div style="display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap">'+["caida","ver","ok","sd","apagada"].filter(k=>cuenta(k)).map(k=>'<span class=pill style="background:'+ST[k][1]+';color:'+(k==="ver"?"#111":"#fff")+';font-size:16px;padding:4px 14px">'+cuenta(k)+' '+ST[k][0].toLowerCase()+'</span>').join("")+'</div>';
  const fd=d=>d?d.toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(",",""):"nunca";
  const fila=f=>{const a=f.a,ul=fecha(a.ultima);return '<tr><td style="color:'+ST[f.st][1]+'">●</td><td><b>'+esc(a.nombre)+'</b>'+(a.origen==="claude"?' <span class=cl>Claude</span>':'')
-  +(f.st!=="ok"?' <span style="color:'+ST[f.st][1]+'">'+esc(ST[f.st][0]+(f.nota?" · "+f.nota:""))+'</span>':'')+(a.necesita?' <span class=nec>necesita: '+esc(a.necesita)+'</span>':'')+'</td>'
+  +(f.st!=="ok"?' <span style="color:'+ST[f.st][1]+'">'+esc(ST[f.st][0]+(f.nota?" · "+f.nota:""))+'</span>':'')+(a.necesita&&!/^[\s—–-]*$/.test(a.necesita)?' <span class=nec>necesita: '+esc(a.necesita)+'</span>':'')+(a.que?'<div class=g style="white-space:normal">'+esc(a.que)+'</div>':'')+'</td>'
   +'<td class=g>'+esc(a.cada||"–")+'</td><td class=g>'+esc(ul?fd(ul):(a.ultima||"nunca"))+'</td>'
   +'<td>'+(f.px?'<b data-hasta="'+f.px.getTime()+'">'+falta(f.px-ahora)+'</b>':'–')+'</td><td class=g>'+esc(a.destino||"–")+'</td></tr>'};
  const cab='<tr><th></th><th>Automatización</th><th>Cada</th><th>Última</th><th>Próxima en</th><th>Se envía a</th></tr>';
- const max=29,mitad=Math.ceil(Math.min(filas.length,max*2)/2),A=filas.slice(0,mitad),B=filas.slice(mitad,max*2),resto=filas.length-A.length-B.length;
+ const esta=filas.slice(pag*POR_PAG,(pag+1)*POR_PAG),mitad=Math.ceil(esta.length/2),A=esta.slice(0,mitad),B=esta.slice(mitad),resto=0;
  h+='<div class=dos style="grid-template-columns:1fr 1fr;height:auto"><table class=au>'+cab+A.map(fila).join("")+'</table><table class=au>'+(B.length?cab+B.map(fila).join(""):"")+'</table></div>';
  if(resto>0)h+='<div class=tx>y '+resto+' más operativas</div>';
  return h}
@@ -196,7 +210,9 @@ function pintar(forzar){if(!D)return;
  if(modo===1){const vs=vistasAhora().filter(v=>{try{return v.hay()}catch(e){return false}});idx=((idx%vs.length)+vs.length)%vs.length;const v=vs[idx];titulo=v.titulo+" ("+(idx+1)+"/"+vs.length+")";
   const nueva=v.id+"|"+JSON.stringify(D.clientes)+"|"+JSON.stringify(D.sitios);if(!forzar&&nueva===firma)return;firma=nueva;h=v.pintar()}
  else if(modo===2){titulo="Pamela: proyectos y pendientes";h=vPamela();firma=""}else{titulo="Noticias útiles (fuentes confiables)";h=vNoticias();firma=""}
- vista.textContent=titulo;main.innerHTML=h}
+ vista.textContent=titulo;main.innerHTML='<div id=aj style="height:100%">'+h+'</div>';ajustar()}
+// si no entra en la pantalla, achica todo un poco en vez de cortarlo
+function ajustar(n=0){requestAnimationFrame(()=>{const aj=document.getElementById("aj");if(!aj||n>6)return;const r=main.clientHeight/main.scrollHeight;if(r<0.995){const z=(parseFloat(aj.style.zoom)||1)*Math.max(0.85,r*0.98);if(z<0.55)return;aj.style.zoom=z;ajustar(n+1)}})}
 function siguiente(n){idx+=n;pintar(true)}
 setInterval(()=>{if(modo===1&&!pausa)siguiente(1);if(modo!==1&&Date.now()-ultimaTecla>180000){modo=1;pintar(true)}},(window.DATOS?.rotar_cada||20)*1000);
 document.addEventListener("keydown",e=>{ultimaTecla=Date.now();
