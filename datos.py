@@ -185,13 +185,41 @@ def pagina_al_dia(c):
                     os.replace(destino + ".nuevo", destino)
 
 
+def estado_pantalla(c):
+    """Cada hora (y al arrancar) avisa por ntfy qué versión de pantalla tiene la PC negra y cómo anduvo la última actualización.
+    Así se puede saber desde afuera si la vidriera se está actualizando sola."""
+    import hashlib
+    tema = (c.get("NTFY_PAMELA") or "").strip()
+    if not tema:
+        return
+    try:
+        html = open(OUT + "/vidriera.html", "rb").read()
+        sha = hashlib.sha256(html).hexdigest()[:12]
+        import re
+        m = re.search(rb'VERSION_PANTALLA="([^"]*)"', html)
+        ver = m.group(1).decode() if m else "sin número"
+    except OSError:
+        sha, ver = "no hay", "no hay"
+    try:
+        dpy = hashlib.sha256(open(os.path.abspath(__file__), "rb").read()).hexdigest()[:12]
+    except OSError:
+        dpy = "?"
+    try:
+        ult = open("/var/log/bpo/actualizar.log", encoding="utf-8", errors="ignore").read().strip().splitlines()[-3:]
+    except OSError:
+        ult = ["no hay registro de actualizar"]
+    cuerpo = json.dumps({"hora": time.strftime("%d/%m %H:%M"), "pantalla": ver, "html": sha, "datos_py": dpy, "actualizar": ult}, ensure_ascii=False).encode()
+    req = urllib.request.Request("https://ntfy.sh/" + tema, data=cuerpo, headers={**UA, "Title": "Estado vidriera", "Tags": "estado-vidriera", "Priority": "min"})
+    urllib.request.urlopen(req, timeout=20).read()
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     alarma = OUT + "/alarma.wav"
     if not os.path.exists(alarma):
         hacer_alarma(alarma)
     cache = {"pamela": None, "noticias": None, "tareas": None}
-    ult_lento, ult_sonido, ult_pagina, vistas = 0, 0, 0, set()
+    ult_lento, ult_sonido, ult_pagina, ult_estado, vistas = 0, 0, 0, 0, set()
     while True:
         c = cfg()
         clientes = []
@@ -213,6 +241,12 @@ def main():
                 except Exception:
                     pass
             ult_lento = time.time()
+        if time.time() - ult_estado > 3600:
+            try:
+                estado_pantalla(c)
+            except Exception:
+                pass
+            ult_estado = time.time()
         if time.time() - ult_pagina > 120:
             try:
                 pagina_al_dia(c)
