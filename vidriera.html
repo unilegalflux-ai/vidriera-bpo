@@ -9,12 +9,12 @@
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--f);color:var(--t);font:18px/1.35 system-ui,"Noto Sans",Ubuntu,sans-serif;overflow:hidden}
 header{display:flex;align-items:center;gap:18px;padding:10px 22px;background:#0a0e12;border-bottom:1px solid var(--b)}
 header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.3px}
-#modo{display:flex;gap:6px}#modo span{padding:4px 12px;border-radius:99px;background:var(--p);color:var(--s);font-size:15px}
+#modo{display:flex;gap:6px}#modo span,#ctl span{cursor:pointer;user-select:none}#ctl{display:flex;gap:6px}#ctl span{padding:4px 14px;border-radius:99px;background:var(--p);color:var(--t);font-size:18px}#ctl span.on{background:var(--amar);color:#111}#modo span{padding:4px 12px;border-radius:99px;background:var(--p);color:var(--s);font-size:15px}
 #modo span.on{background:var(--azul);color:#fff}
 #vista{color:var(--s);font-size:16px;flex:1}
 #reloj{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 #alertas{display:none;background:var(--rojo);color:#fff;padding:8px 22px;font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden}
-#alertas.on{display:block}#alertas .mov{display:inline-block;animation:mov 30s linear infinite}
+#alertas.on{display:block}#alertas .mov{display:block;white-space:normal;line-height:1.3}
 @keyframes mov{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 main{height:calc(100% - 62px);padding:16px 22px;overflow:hidden}
 .alerta-on main{height:calc(100% - 104px)}
@@ -72,11 +72,17 @@ table.pr{width:100%;border-collapse:collapse}table.pr td,table.pr th{padding:5px
 .cl{font-size:11px;background:#334;border-radius:6px;padding:1px 6px}
 .okg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 14px}.okg div{font-size:14px;border-bottom:1px solid #222a35;padding:2px 0}.okg b{color:var(--t)}.okg b::first-letter{color:var(--verde)}.okg small{display:block;color:var(--s);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.okg i{font-style:normal;font-size:12px;color:var(--s)}
 @media (max-height:820px){.cc{grid-template-rows:auto auto minmax(0,1fr) 112px}.z2 .ac>small{display:none}.kp b{font-size:20px}.kp{padding:3px 10px}.r5{font-size:12px}.box h4{font-size:12px;margin-bottom:3px}.fh .av{width:44px;height:44px}.fn{font-size:16px}}
+
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.cp{border:1px solid var(--b);border-radius:12px;overflow:hidden;background:var(--p)}.cph{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;color:#fff}.cph b{font-size:22px;text-transform:uppercase}.cph span{font-size:15px;font-weight:800}
+.cpb{padding:8px 12px}.pb{background:rgba(229,72,77,.16);border-left:4px solid var(--rojo);padding:4px 8px;font-size:15px;margin-bottom:6px;border-radius:4px}
+.rl{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #222a35;font-size:16px}.rl i{font-style:normal;color:var(--s);text-align:right}.rl i b{color:var(--t);font-size:18px}.rl.falla span{color:#ff8f93}.rl.atencion span{color:var(--amar)}
+.gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-bottom:12px}.cg{background:var(--p);border:1px solid var(--b);border-top:5px solid var(--verde);border-radius:12px;padding:10px 14px}.cg.atencion{border-top-color:var(--amar)}.cg.falla{border-top-color:var(--rojo)}.cg.nd3{border-top-color:var(--gris,#6b7684);opacity:.85}.cg h3{margin:0 0 6px;font-size:18px}
+.rg{display:flex;gap:10px;align-items:baseline;padding:2px 0}.rg b{font-size:24px;min-width:70px;font-variant-numeric:tabular-nums}.rg span{color:var(--s);font-size:15px}
 footer{position:fixed;right:14px;bottom:6px;color:#56636f;font-size:12px}
 </style>
 </head>
 <body>
-<header><h1>Vidriera BPO</h1><div id="modo"><span data-m="1">1 Operación</span><span data-m="2">2 Pamela</span><span data-m="3">3 Noticias</span></div><div id="vista"></div><div id="reloj">--:--</div></header>
+<header><h1>Vidriera BPO</h1><div id="modo"><span data-m="1">1 Operación</span><span data-m="2">2 Pamela</span><span data-m="3">3 Noticias</span></div><div id="vista"></div><div id="ctl"><span data-c="-1">◀</span><span data-c="p" id="bp">⏸</span><span data-c="1">▶</span></div><div id="reloj">--:--</div></header>
 <div id="alertas"><span class="mov" id="alertasTx"></span></div>
 <main id="main"><div class="vacio">Cargando la vidriera…</div></main>
 <footer id="pie"></footer>
@@ -111,12 +117,15 @@ const VISTAS=[
 ];
 // una pantalla de automatizaciones por proyecto (se arma sola con los agentes de cada sistema y las tareas de Claude)
 const POR_PAG=32;
-function vistasAhora(){const v=[];
- const cs=circuitos().map((t,i)=>({id:"centro-"+i,titulo:"Reparto en vivo · "+String(t.titulo).replace("🚚","").trim(),hay:()=>true,pintar:()=>vCentro(i)}));
- const base=VISTAS.filter(x=>!(cs.length&&x.id==="reparto"));base.splice(1,0,...cs);
- base.splice(1+cs.length,0,{id:"arreglar",titulo:"Automatizaciones para arreglar",hay:hayArreglar,pintar:vArreglar});
+function vistasAhora(){const v=[{id:"resumen",titulo:"Resumen de todos los proyectos",hay:()=>true,pintar:vResumen}];
+ circuitos().forEach((t,i)=>v.push({id:"centro-"+i,titulo:"Reparto en vivo · "+String(t.titulo).replace("🚚","").trim(),hay:()=>true,pintar:()=>vCentro(i)}));
+ if(cli("enriquez")){v.push({id:"logistica",titulo:"Enríquez · Logística y reparto",hay:()=>true,pintar:vLogistica});v.push({id:"distriapp",titulo:"DistriApp · ventas, captación, redes y preventistas",hay:()=>true,pintar:vDistriapp});
+  (cli("enriquez").data.preventistas||[]).forEach((p,i)=>v.push({id:"prev-"+i,titulo:"DistriApp · Preventista "+p.nombre,hay:()=>true,pintar:()=>vPreventista(cli("enriquez").data.preventistas[i]||p)}))}
+ if(cli("retono"))v.push({id:"retono",titulo:"El Retoño · todo lo de hoy",hay:()=>true,pintar:()=>vMarca("retono","El Retoño")});
+ if(cli("dulces"))v.push({id:"dd",titulo:"Dulces Delicias · todo lo de hoy",hay:()=>true,pintar:()=>vMarca("dulces","Dulces Delicias")});
+ v.push({id:"arreglar",titulo:"Automatizaciones para arreglar",hay:()=>true,pintar:vArreglar});
  for(const p of Object.keys(automatizaciones()))v.push({id:"auto-"+p,titulo:"Automatizaciones · "+p,hay:()=>true,pintar:()=>vAuto(p)});
- return base.concat(v)}
+ return v}
 const esReparto=t=>t.includes("🚚")||/reparto|circuito|chofer/i.test(t);
 const esPedido=t=>/pedido|venta|vendedor|whatsapp|remito|devoluci/i.test(t);
 function mapa(...tipos){return clientesOk().flatMap(c=>(c.data.mapa||[]).filter(m=>tipos.includes(m.tipo)).map(m=>({...m,cliente:c.nombre})))}
@@ -140,7 +149,7 @@ function semaforo(){const EST={bien:["TODO BIEN",COL.verde],atencion:["ATENCIÓN
   return '<div style="border-radius:12px;overflow:hidden;border:1px solid var(--b)"><div style="background:'+colorDe(c.nombre)+';color:#fff;padding:6px 12px;font-size:22px;font-weight:800;text-transform:uppercase">'+esc(c.nombre)+'</div>'
    +'<div style="background:var(--p);padding:8px 12px"><div style="font-size:24px;font-weight:800;color:'+e[1]+'">● '+e[0]+'</div><div class=tx style="margin:2px 0 0;font-size:16px;color:var(--t)">'+(al.length?esc(al[0].texto).slice(0,110)+(al.length>1?' <b>(+'+(al.length-1)+' más)</b>':''):'Sin problemas')+'</div>'
    +(ag.length?'<div class=tx style="margin:4px 0 0">Automatizaciones: '+(ag.length-mal)+' de '+ag.length+' andan'+(mal?' · <b style="color:'+COL.rojo+'">'+mal+' caídas</b>':'')+'</div>':'')+'</div></div>'}).join("")+'</div>'}
-function vResumen(){let h=semaforo()+'<div class=sitios>'+(D.sitios||[]).map(s=>'<span><span class="pill '+esc(s.estado==="ok"?"":s.estado)+'">'+esc(ESTADO_TX[s.estado]||s.estado)+'</span> '+esc(s.nombre)+'</span>').join("")+'</div>';
+function vResumen(){const cv=controlesVivo();let h=semaforo()+(cv.length?'<div class=box style="margin-bottom:12px;border-left:6px solid '+(cv.some(c=>c.grav>=3)?COL.rojo:COL.amarillo)+'"><h4>🔎 Controles en vivo: '+cv.length+' cosa(s) no cierran</h4>'+cv.slice(0,6).map(c=>'<div class=r5><span>'+chip(c.proy)+' '+esc(c.txt)+'</span></div>').join("")+'</div>':'<div class=box style="margin-bottom:12px;border-left:6px solid '+COL.verde+'"><h4>🔎 Controles en vivo: todo cierra</h4></div>')+'<div class=sitios>'+(D.sitios||[]).map(s=>'<span><span class="pill '+esc(s.estado==="ok"?"":s.estado)+'">'+esc(ESTADO_TX[s.estado]||s.estado)+'</span> '+esc(s.nombre)+'</span>').join("")+'</div>';
  for(const c of D.clientes||[]){
   if(!c.ok){h+='<div class=cli><h2>'+esc(c.nombre)+' <span class="pill falla">'+esc(c.error)+'</span></h2></div>';continue}
   const d=c.data,ts=(d.tarjetas||[]).filter(t=>!t.titulo.includes("🚚")&&!/^circuito/i.test(t.titulo)&&!t.titulo.includes("🧑‍💼"));
@@ -253,7 +262,8 @@ function cronTexto(c){const f=String(c||"").replace(/^CRON_TZ=\S+\s+/,"").trim()
 // junta por proyecto: agentes de los sistemas + tareas programadas de Claude
 function automatizaciones(){const g={},nombres={};
  for(const c of clientesOk()){nombres[norm(c.nombre)]=c.nombre;const ref=fecha(c.data.hora);for(const a of c.data.agentes||[])(g[c.nombre]=g[c.nombre]||[]).push({...a,origen:"sistema",ref})}
- for(const x of D?.tareas?.items||[]){const p=nombres[norm(x.p)]||x.p||"Otros";
+ const ALIAS={"distriapp":"Enríquez","enriquez":"Enríquez","estudio":"Estudio jurídico","estudio juridico":"Estudio jurídico"};
+ for(const x of D?.tareas?.items||[]){const k=norm(x.p);const p=nombres[k]||nombres[norm(ALIAS[k]||"")]||ALIAS[k]||x.p||"Otros";
   (g[p]=g[p]||[]).push({nombre:x.n,cada:cronTexto(x.c),cron:x.c,proxima:x.x,ultima:x.u,que:x.q,destino:x.d,necesita:x.r,estado:x.e,origen:"claude"})}
  return g}
 // estado de cada fila: caida / ver / ok / apagada, y la próxima vez que toca
@@ -282,7 +292,7 @@ function vAuto(p,pag=0){const ahora=new Date(),filas=(automatizaciones()[p]||[])
 
 // ================= CENTRO DE CONTROL DEL REPARTO (v2) =================
 // Regla: nada estimado se muestra como exacto. Lo que no llega dice "no disponible" y quién lo tiene que mandar.
-const PROY_CLAUDE={"enriquez":"35-HERMES-ODOO-LOGISTICA-ENRIQUEZ","dulces delicias":"31-HERMES-DDELICIAS","el retono":"20-HERMES-ODOO-RETOÑO"};
+const PROY_CLAUDE={"enriquez":"35-HERMES-ODOO-LOGISTICA-ENRIQUEZ","dulces delicias":"31-HERMES-DDELICIAS","el retono":"20-HERMES-ODOO-RETOÑO","estudio juridico":"30-ESTUDIO-JURIDICO - AGENDA"};
 const proyClaude=n=>{const d=clientesOk().find(c=>norm(c.nombre)===norm(n));return d?.data?.proyecto_claude||PROY_CLAUDE[norm(n)]||""};
 const minDe=h=>{const d=hm(h);return d?Math.round((Date.now()-d)/6e4):null};
 const durTx=m=>m==null?"":m<60?m+" min":Math.floor(m/60)+" h "+(m%60?m%60+" min":"");
@@ -301,7 +311,7 @@ function analizar(t){const partes=String(t.titulo).replace("🚚","").split("·"
  const actual=abiertas.find(p=>!p.sinCerrar)||null,sinCerrar=abiertas.filter(p=>p.sinCerrar);
  const gps=edadGps(num("ubicación")),termino=ps.length&&pend.length===0&&!actual;
  // B/I: sin señal no es lo mismo que detenido; sin datos de movimiento no se afirma "detenido"
- let estado,col;if(termino){estado="Terminó el circuito";col=COL.gris}else if(gps==null&&!hechas.length&&!abiertas.length){estado="Todavía no salió";col=COL.gris}
+ let estado,col;if(termino){estado=sinCerrar.length?"Terminó las entregas · "+sinCerrar.length+" visita(s) sin cerrar":"Terminó el circuito";col=sinCerrar.length?COL.amarillo:COL.gris}else if(gps==null&&!hechas.length&&!abiertas.length){estado="Todavía no salió";col=COL.gris}
  else if(gps!=null&&gps>15){estado="Sin señal hace "+durTx(gps)+" (no se sabe si está detenido)";col=COL.gris}
  else if(actual&&actual.min!=null&&actual.min>40){estado="En "+actual.nombre+" hace "+durTx(actual.min)+" — demora en el local";col=COL.amarillo}
  else{estado=actual?"Descargando en "+actual.nombre:"En ruta";col=COL.verde}
@@ -351,8 +361,10 @@ function vCentro(sel){const xs=circuitos().map(analizar),x=xs[sel]||xs[0];if(!x)
  const orden=x.ps.slice().sort((a,b)=>((b.mal||b.sinCerrar)?1:0)-((a.mal||a.sinCerrar)?1:0)||a.n-b.n);
  const ficha='<div class="z4 box"><div class=fh>'+foto+'<div><div class=fn>'+esc(x.chofer)+'</div><div class=fc>● '+esc(x.circ)+'</div>'+pat+'</div></div>'
   +'<div class=fe style="border-color:'+x.col+'"><b style="color:'+x.col+'">'+esc(x.estado)+'</b><small>GPS: '+(x.gps==null?'sin dato':x.gps===0?'actualizado recién':'hace '+durTx(x.gps))+' · batería y señal: no disponibles</small></div>'
-  +'<div class=k3>'+kpi(x.hechas.length+"/"+x.ps.length,"paradas")+kpi(x.prox?(x.t.llega?esc(x.t.llega):"—"):"—","llega a la próxima",x.gps>15&&x.t.llega?COL.gris:null,x.prox?esc(x.prox.nombre)+(x.t.km_proxima!=null?" · "+esc(x.t.km_proxima)+" km":(x.actual?" · está descargando":""))+(x.gps>15&&x.t.llega?" · poco confiable: GPS viejo":""):"")
-  +kpi(x.etaFin?x.etaFin.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"}):"—","fin estimado",null,x.etaFin?"estimado: ritmo de hoy ("+x.ritmo+" min por parada)":x.termino?"terminó":"faltan datos para estimar")+'</div>'
+  +'<div class=k3 style="grid-template-columns:repeat(4,1fr)">'+kpi(x.hechas.length+"/"+x.ps.length,"paradas hechas")
+  +kpi(x.prox?esc(x.prox.nombre):(x.actual?"—":"—"),"próxima parada",null,x.actual?"ahora descargando en "+esc(x.actual.nombre):(x.t.km_proxima!=null?esc(x.t.km_proxima)+" km hasta ahí":""))
+  +kpi(x.t.llega?esc(x.t.llega):"—","llega a la próxima",x.gps>15&&x.t.llega?COL.gris:null,x.gps>15&&x.t.llega?"poco confiable: GPS viejo":(x.etaFin?"fin estimado "+x.etaFin.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"}):""))
+  +kpi(x.t.km_total!=null?esc(x.t.km_total)+" km":"—","km del recorrido",null,x.t.km_total!=null?(x.t.km_hechos!=null?esc(x.t.km_hechos)+" km hechos":""):"falta que Enríquez lo mande")+'</div>'
   +'<div class=nd2>Incidencias: <b style="color:'+(x.inc?COL.rojo:COL.verde)+'">'+x.inc+'</b> · Bultos: <i>no disponible</i> · Desvío del horario: <i>no hay horario planificado</i></div>'
   +'<div class="lp'+(orden.length>8?' c2':'')+'">'+orden.map(fila).join("")+'</div></div>';
  h+='<div class=z34><div class=z3><div id=mC class=mapa></div><div class=ley><span><i style="background:'+COL.verde+'"></i>entregada</span><span><i style="background:'+COL.azul+'"></i>pendiente</span><span><i style="background:'+COL.amarillo+'"></i>en el local</span><span><i style="background:'+COL.rojo+'"></i>problema</span><span>🚚 posición actual · gris = sin señal</span></div></div>'+ficha+'</div>';
@@ -360,7 +372,7 @@ function vCentro(sel){const xs=circuitos().map(analizar),x=xs[sel]||xs[0];if(!x)
  const dev=tarjetas(t=>/devoluciones/i.test(t))[0],dis=tarjetas(t=>/muestras distriapp|entregas y muestras/i.test(t))[0],nv=(t,k)=>t?.numeros?.find(n=>n.etiqueta===k)?.valor??"–";
  const env=x.t.envases&&Object.keys(x.t.envases).length?Object.entries(x.t.envases).map(([k,v])=>'<div class=r5><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>').join(""):'<div class=r5><span>Bandejas y jaulas</span><b class=g>sin anotar hoy</b></div>';
  h+='<div class=z5>'
-  +'<div class=box><h4>Flota</h4><div class=r5><span>En ruta</span><b>'+T.ruta+'</b></div><div class=r5><span>Terminaron</span><b>'+xs.filter(y=>y.termino).length+'</b></div><div class=r5><span>Sin señal GPS</span><b>'+T.ss+'</b></div><div class=r5><span>Demora en un local (+40 min)</span><b>'+xs.filter(y=>y.actual&&y.actual.min>40).length+'</b></div><div class=r5><span>Detenidos en la calle</span><b class=g>no se puede saber</b></div></div>'
+  +'<div class=box><h4>Flota</h4><div class=r5><span>En ruta</span><b>'+T.ruta+'</b></div><div class=r5><span>Terminaron</span><b>'+xs.filter(y=>y.termino).length+'</b></div><div class=r5><span>Sin señal GPS</span><b>'+T.ss+'</b></div><div class=r5><span>Demora en un local (+40 min)</span><b>'+xs.filter(y=>y.actual&&y.actual.min>40).length+'</b></div><div class=r5><span>Detenidos en la calle</span><b class=g>no se puede saber</b></div>'+(()=>{const cl=tarjetas(t=>/clima/i.test(t))[0];return cl?'<div class=r5><span>⛈️ '+esc(cl.texto||"")+'</span></div>':''})()+'</div>'
   +'<div class=box><h4>Mercadería</h4><div class=r5><span>Bultos cargados / entregados</span><b class=g>no disponible</b></div>'+env+'<div class=r5><span>Devoluciones hoy</span><b>'+nv(dev,"en total")+'</b></div><div class=r5><span>Sin autorización / no coinciden</span><b>'+nv(dev,"sin autorización")+' / '+nv(dev,"no coinciden")+'</b></div></div>'
   +'<div class=box><h4>DistriApp: viajes y muestras</h4><div class=r5><span>Viajes extra a confirmar</span><b>'+nv(dis,"viajes extra a confirmar")+'</b></div><div class=r5><span>Muestras en camino</span><b>'+nv(dis,"muestras en camino")+'</b></div><div class=r5><span>Sin stock en fábrica</span><b>'+nv(dis,"sin stock en fábrica")+'</b></div><div class=r5><span>Muestras entregadas hoy</span><b class=g>no disponible</b></div></div>'
   +'<div class=box><h4>Alertas y novedades ('+al.length+')</h4>'+al.slice(0,5).map(a=>'<div class=r5 style="color:'+(a.grav>=3?"#ffb4b4":"var(--t)")+'"><span>'+chip(a.proy)+' '+esc(a.txt).slice(0,70)+'</span><b class=g>'+esc(a.desde)+'</b></div>').join("")+'</div>'
@@ -390,6 +402,81 @@ function vArreglar(){let total=0,h='';for(const p of Object.keys(automatizacione
  return banner("Todos los proyectos","Automatizaciones para arreglar",total?total+" en total":"ninguna")+(h||'<div class=vacio>✅ Todas las automatizaciones de todos los proyectos funcionan.</div>')}
 function hayArreglar(){return true}
 
+// ================= CONTROLES EN VIVO (cada vez que llegan datos) =================
+function horaDatos(h){const m=String(h||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);return m?new Date(+m[3],+m[2]-1,+m[1],+m[4],+m[5]):null}
+function controlesVivo(){const out=[],ok=clientesOk(),num=(t,k)=>{const v=t?.numeros?.find(n=>n.etiqueta===k)?.valor;const n=parseInt(String(v??"").replace(/\D/g,""),10);return isNaN(n)?null:n};
+ for(const c of D?.clientes||[]){if(!c.ok){out.push({proy:c.nombre,txt:"no responde: no se ven sus datos",grav:3});continue}
+  const h=horaDatos(c.data.hora);if(h&&Date.now()-h>5*6e4)out.push({proy:c.nombre,txt:"datos viejos: la última actualización es de las "+h.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"}),grav:3})}
+ // remitos: se compara solo si cada marca manda "remitos_enviados_hoy" (pedido abierto); antes no, para no dar alertas falsas
+ const enr=ok.find(c=>/enr/i.test(norm(c.nombre)));
+ if(enr)for(const c of ok){const env=c.data.remitos_enviados_hoy;if(env==null)continue;const t=(enr.data.tarjetas||[]).find(t=>norm(t.titulo).includes("remitos "+norm(c.nombre).split(" ").pop()));const rec=num(t,"hoy");
+  if(rec!=null&&+env!==rec)out.push({proy:"Enríquez",txt:"remitos de "+c.nombre+" no coinciden: mandó "+env+" y Enríquez recibió "+rec,grav:3})}
+ // automatizaciones que dicen "bien" pero su última corrida es demasiado vieja
+ for(const c of ok)for(const a of c.data.agentes||[]){const e=evaluar({...a,ref:horaDatos(c.data.hora)},new Date());if(e.nota==="atrasada")out.push({proy:c.nombre,txt:"«"+a.nombre+"» dice que anda pero no corre desde "+a.ultima,grav:2})}
+ // reparto
+ for(const x of circuitos().map(analizar)){for(const p of x.sinCerrar)out.push({proy:x.t.cliente,txt:"visita a "+p.nombre+" abierta desde "+p.hora+" y el chofer siguió entregando",grav:2});
+  if(x.gps!=null&&x.gps>15&&!x.termino)out.push({proy:x.t.cliente,txt:x.circ+": sin señal GPS hace "+durTx(x.gps),grav:3})}
+ return out}
+
+// ================= HOJAS POR PROYECTO (v3): una hoja por proyecto, en palabras simples =================
+// Cada tarjeta se muestra como renglones "número  qué es", para leer de lejos.
+function cardG(t){const n=(t.numeros||[]).map(x=>'<div class=rg><b>'+esc(x.valor)+'</b><span>'+esc(x.etiqueta)+'</span></div>').join("");
+ return '<div class="cg '+esc(t.estado||"")+'"><h3>'+esc(String(t.titulo).replace(/^[^\wÁÉÍÓÚÑáéíóúñ]+/,""))+'</h3>'+n+(t.texto?'<p class=tx>'+esc(t.texto)+'</p>':'')+'</div>'}
+const cli=n=>clientesOk().find(c=>norm(c.nombre).includes(norm(n)));
+const tarjetasDe=(n,re)=>((cli(n)?.data.tarjetas)||[]).filter(t=>!re||re.test(t.titulo||""));
+const alertasDe=n=>(cli(n)?.data.alertas)||[];
+function bloqueAlertas(lista,vacio){return lista.length?'<div class="box" style="border-left:6px solid '+COL.rojo+';margin-bottom:10px">'+lista.map(a=>'<div class=r5><span>⚠️ '+esc(a.texto||a.txt)+'</span><b class=g>'+esc(a.desde||"")+'</b></div>').join("")+'</div>':(vacio?'<div class=tx style="margin-bottom:8px">✅ '+vacio+'</div>':'')}
+const FALTA=(que,quien)=>'<div class="cg nd3"><h3>'+esc(que)+'</h3><p class=tx>Todavía no llega este dato. Lo tiene que mandar <b>'+esc(quien)+'</b> (pedido abierto en el buzón).</p></div>';
+const RE_DISTRI=/vendedor|venta|captaci|redes|marketing|preventist|muestras|whatsapp|chat|interesad/i;
+// ---- 1) RESUMEN: una caja por proyecto, 3 o 4 renglones claros
+function lineas(n,re,max){return tarjetasDe(n,re).slice(0,max||4).map(t=>{const nums=(t.numeros||[]).slice(0,3).map(x=>'<b>'+esc(x.valor)+'</b> '+esc(x.etiqueta)).join(" · ");return '<div class="rl '+esc(t.estado||"")+'"><span>'+esc(String(t.titulo).replace(/^[^\wÁÉÍÓÚÑáéíóúñ]+/,""))+'</span><i>'+nums+'</i></div>'}).join("")}
+function cajaProy(nombre,color,estado,cuerpo,problema){const E={bien:["TODO BIEN",COL.verde],atencion:["ATENCIÓN",COL.amarillo],falla:["PROBLEMA",COL.rojo]}[estado]||["SIN DATOS",COL.gris];
+ return '<div class=cp><div class=cph style="background:'+color+'"><b>'+esc(nombre)+'</b><span style="color:'+E[1]+';background:#0009;border-radius:6px;padding:1px 8px">● '+E[0]+'</span></div><div class=cpb>'+(problema?'<div class=pb>⚠️ '+esc(problema)+'</div>':'')+cuerpo+'</div></div>'}
+function estadoDe(n){return cli(n)?.data.estado||"sd"}
+function vResumen(){const cv=controlesVivo(),enr=cli("enriquez"),xs=circuitos().map(analizar);
+ const rep=xs.map(x=>'<div class=rl><span>🚚 '+esc(x.circ)+' · '+esc(x.chofer.split(" ").slice(0,2).join(" "))+'</span><i><b>'+x.hechas.length+'/'+x.ps.length+'</b> paradas · '+esc(x.estado)+'</i></div>').join("")||'<div class=rl><span>Hoy no hay reparto</span></div>';
+ const malAg=n=>((cli(n)?.data.agentes)||[]).filter(a=>/fall|caid|error/i.test(a.estado||"")).length;
+ const primera=n=>alertasDe(n).filter(a=>!RE_DISTRI.test(a.texto||""))[0]?.texto;
+ const distAl=alertasDe("enriquez").filter(a=>RE_DISTRI.test(a.texto||""))[0]?.texto;
+ const distEst=tarjetasDe("enriquez",RE_DISTRI).some(t=>t.estado==="falla")?"falla":tarjetasDe("enriquez",RE_DISTRI).some(t=>t.estado==="atencion")?"atencion":"bien";
+ let h='<div class=g4>'
+  +cajaProy("El Retoño",colorDe("El Retoño"),estadoDe("retono"),lineas("retono",/pedidos de hoy|remitos|stock|liquidaci/i)+'<div class=rl><span>Automatizaciones caídas</span><i><b>'+malAg("retono")+'</b></i></div>',primera("retono"))
+  +cajaProy("Dulces Delicias",colorDe("Dulces Delicias"),estadoDe("dulces"),lineas("dulces",null,4)+'<div class=rl><span>Automatizaciones caídas</span><i><b>'+malAg("dulces")+'</b></i></div>',primera("dulces"))
+  +cajaProy("Enríquez · Logística",colorDe("Enríquez"),enr?.data.estado||"sd",rep+lineas("enriquez",/remitos|devoluciones/i,3),primera("enriquez"))
+  +cajaProy("DistriApp",COLPROY.distriapp,distEst,lineas("enriquez",/vendedor hermes|pedidos y venta|captaci/i,3)+'<div class=rl><span>Preventistas</span><i>'+(enr?.data.preventistas?'<b>'+enr.data.preventistas.length+'</b> trabajando':'falta el dato de Enríquez')+'</i></div>',distAl)
+  +'</div>';
+ h+=(cv.length?'<div class=box style="margin-top:10px;border-left:6px solid '+(cv.some(c=>c.grav>=3)?COL.rojo:COL.amarillo)+'"><h4>🔎 Controles en vivo: '+cv.length+' cosa(s) no cierran</h4>'+cv.slice(0,5).map(c=>'<div class=r5><span>'+chip(c.proy)+' '+esc(c.txt)+'</span></div>').join("")+'</div>':'<div class=box style="margin-top:10px;border-left:6px solid '+COL.verde+'"><h4>🔎 Controles en vivo: todo cierra</h4></div>');
+ return h}
+// ---- 2) EL RETOÑO y DULCES DELICIAS: toda la información de la marca
+function vMarca(n,nombre){const c=cli(n);if(!c)return '<div class=vacio>'+esc(nombre)+' no responde.</div>';
+ return banner(nombre,"Todo lo de hoy","datos de las "+esc(String(c.data.hora||"").slice(-5))+(proyClaude(nombre)?" · se trabaja en: "+esc(proyClaude(nombre)):""))+bloqueAlertas(alertasDe(n),"Sin alertas")+'<div class=gg>'+(c.data.tarjetas||[]).map(cardG).join("")+'</div>'}
+// ---- 3) ENRÍQUEZ LOGÍSTICA
+function vLogistica(){const c=cli("enriquez");if(!c)return '<div class=vacio>Enríquez no responde.</div>';
+ const dev=tarjetasDe("enriquez",/devoluciones/i)[0],det=dev?.detalle||c.data.devoluciones;
+ const devH=det&&det.length?'<div class=box><h4>Devoluciones de hoy (detalle)</h4><table class=pr><tr><th>Cliente</th><th>De qué marca</th><th>Hora</th><th>Motivo</th><th>Autorizada</th><th>Retirada</th><th>Coincide</th></tr>'+det.map(d=>'<tr><td>'+esc(d.cliente||"")+'</td><td>'+chip(d.marca||d.punto||"")+'</td><td>'+esc(d.hora||d.fecha||"")+'</td><td>'+esc(d.motivo||"sin motivo")+'</td><td>'+(d.autorizada?'✅ sí':'⚠️ no')+'</td><td>'+(d.retirada?'✅ sí':'⏳ no')+'</td><td>'+(d.coincide===false?'❌ no':d.coincide?'✅ sí':'—')+'</td></tr>').join("")+'</table></div>'
+  :(dev&&+(dev.numeros?.[0]?.valor)>0?FALTA("Detalle de las devoluciones (cliente, marca, motivo, autorizada, retirada)","Enríquez"):'');
+ const clima=tarjetasDe("enriquez",/clima/i)[0];
+ return banner("Enríquez","Logística y reparto",proyClaude("Enríquez")?"se trabaja en: "+esc(proyClaude("Enríquez")):"")
+  +bloqueAlertas(alertasDe("enriquez").filter(a=>!RE_DISTRI.test(a.texto||"")),"Sin alertas de logística")
+  +'<div class=gg>'+tarjetasDe("enriquez",/remitos|choferes|devoluciones|viajes|entregas y muestras/i).map(cardG).join("")
+  +(clima?cardG(clima):"")+'<div class="cg nd3"><h3>Cortes y accidentes de tránsito</h3><p class=tx>No hay una fuente conectada. Las fuentes públicas confiables (Waze, Google) piden un convenio o una cuenta paga.</p></div></div>'+devH}
+// ---- 4) DISTRIAPP: vendedor, ventas, captación, redes por red social y preventistas
+function vDistriapp(){const c=cli("enriquez");if(!c)return '<div class=vacio>Enríquez no responde.</div>';
+ const redes=c.data.redes||tarjetasDe("enriquez",/redes/i)[0]?.redes;
+ const prev=c.data.preventistas;
+ return banner("DistriApp","Ventas, captación, redes y preventistas","corre dentro de Enríquez · se trabaja en: "+esc(proyClaude("Enríquez")))
+  +bloqueAlertas(alertasDe("enriquez").filter(a=>RE_DISTRI.test(a.texto||"")),"Sin alertas comerciales")
+  +'<div class=gg>'+tarjetasDe("enriquez",/vendedor|pedidos y venta|captaci|marketing/i).map(cardG).join("")
+  +(redes&&redes.length?redes.map(r=>cardG({titulo:"Redes · "+r.red,estado:r.estado||"bien",numeros:[{valor:r.borradores??"–",etiqueta:"borradores"},{valor:r.aprobadas??"–",etiqueta:"esperan tu OK"},{valor:r.publicadas??"–",etiqueta:"publicadas esta semana"}],texto:r.ultima?"Última publicación: "+r.ultima:""})).join(""):FALTA("Redes sociales por red (Instagram, Facebook, WhatsApp)","Enríquez"))
+  +(prev&&prev.length?prev.map(p=>cardG({titulo:"Preventista · "+p.nombre,estado:p.estado||"bien",numeros:[{valor:(p.visitados??"–")+"/"+(p.a_visitar??"–"),etiqueta:"comercios visitados hoy"},{valor:p.pedidos??"–",etiqueta:"pedidos hoy"},{valor:p.vendido??"–",etiqueta:"vendido hoy"},{valor:p.ultima_ubicacion??"–",etiqueta:"última ubicación"}]})).join(""):FALTA("Preventistas (nombre, comercios visitados, pedidos, ventas)","Enríquez"))
+  +'</div>'}
+// ---- 5) PREVENTISTAS: uno por pantalla, con su recorrido
+function vPreventista(p){const vis=p.visitas||[];
+ setTimeout(()=>dibujar("mP",vis.filter(v=>v.lat&&v.lon).map(v=>({lat:v.lat,lon:v.lon,tipo:"parada",color:/pedido|vend/i.test(v.resultado||"")?"verde":/no|cerrado/i.test(v.resultado||"")?"rojo":"azul",texto:v.comercio}))),30);
+ return banner("DistriApp","Preventista · "+p.nombre,(p.ultima_ubicacion?"última ubicación "+esc(p.ultima_ubicacion):""))
+  +'<div class=z34 style="height:calc(100% - 80px)"><div class=z3><div id=mP class=mapa></div></div><div class="box z4"><div class=k3>'+kpi((p.visitados??"–")+"/"+(p.a_visitar??"–"),"comercios visitados")+kpi(p.pedidos??"–","pedidos")+kpi(p.vendido??"–","vendido")+'</div>'
+  +'<div class=lp>'+vis.map(v=>'<div class=sp><span>'+esc(v.hora||"")+' · '+esc(v.comercio||"")+'</span><span class=h>'+esc(v.resultado||"")+'</span></div>').join("")+'</div></div></div>'}
+
 // ---------- Pamela y Noticias
 function vPamela(){const p=D?.pamela;if(!p)return '<div class=vacio>Pamela todavía no publicó su resumen.<br><small>Lo manda a las 7:30 y a las 14:00.</small></div>';
  if(p.texto&&!p.urgentes)return '<div class=card><h3>Pamela · '+esc(p.recibido)+'</h3><div style="white-space:pre-wrap">'+esc(p.texto)+'</div></div>';
@@ -399,15 +486,15 @@ function vPamela(){const p=D?.pamela;if(!p)return '<div class=vacio>Pamela todav
   +'<section><h2>💤 Sin tocar hace días</h2>'+li(p.parados,x=>'<li><b>'+esc(x.proyecto)+'</b> · '+esc(x.dias)+' días'+(x.paso?'<div class=paso>Próximo paso: '+esc(x.paso)+'</div>':'')+'</li>')+'<div class=tx style="margin-top:14px">Actualizado: '+esc(p.hora||p.recibido)+'</div></section></div>'}
 function vNoticias(){const n=D?.noticias;if(!n)return '<div class=vacio>Todavía no llegaron las noticias de hoy.<br><small>Se publican a las 7:00 y a las 13:00.</small></div>';
  if(n.texto&&!n.items)return '<div class=card><div style="white-space:pre-wrap">'+esc(n.texto)+'</div></div>';
- return '<div class=not>'+(n.items||[]).map(x=>'<article><div class=f>'+esc(x.fuente)+(x.tema?' · '+esc(x.tema):'')+'</div><h3>'+esc(x.titulo)+'</h3><p>'+esc(x.resumen)+'</p>'+(x.por_que?'<p class=pq>Por qué importa: '+esc(x.por_que)+'</p>':'')+'</article>').join("")+'</div>'}
+ return '<div class=not>'+(n.items||[]).map(x=>'<article><div class=f>'+esc(x.fuente)+(x.tema?' · '+esc(x.tema):'')+'</div><h3>'+esc(x.titulo)+'</h3><p>'+esc(x.resumen)+'</p>'+(x.por_que?'<p class=pq>Por qué importa: '+esc(x.por_que)+'</p>':'')+(x.que_hacer?'<p class=pq style="color:var(--verde)">Qué hacer: '+esc(x.que_hacer)+'</p>':'')+'</article>').join("")+'</div>'}
 
 // ---------- pintar y teclas
 let firma="";
 function pintar(forzar){if(!D)return;
- const al=D.alertas||[];document.body.classList.toggle("alerta-on",al.length>0);alertas.classList.toggle("on",al.length>0);
- const txt=al.map(a=>"⚠ "+a.de+": "+a.texto+(a.desde?" (desde "+a.desde+")":"")).join("     ");alertasTx.textContent=txt+"          "+txt;
+ let cv=[];try{cv=controlesVivo()}catch(e){}const al=(D.alertas||[]).concat(cv.filter(c=>c.grav>=3).map(c=>({de:c.proy+" (control)",texto:c.txt,desde:""})));document.body.classList.toggle("alerta-on",al.length>0);alertas.classList.toggle("on",al.length>0);
+ window.AL=al.map(a=>"⚠ "+a.de+": "+a.texto+(a.desde?" (desde "+a.desde+")":""));mostrarAlerta();
  document.querySelectorAll("#modo span").forEach(s=>s.classList.toggle("on",+s.dataset.m===modo));
- pie.textContent="Datos: "+(D.hora||"")+" · teclas 1 2 3 · ← → cambiar · espacio "+(pausa?"(PAUSADO)":"pausa");
+ pie.textContent="Datos: "+(D.hora||"")+" · tocá 1 2 3 para cambiar de modo, ◀ ▶ para cambiar de pantalla, ⏸ para pausar (o con el teclado)"+(pausa?" · PAUSADO":"");document.getElementById("bp").classList.toggle("on",pausa);document.getElementById("bp").textContent=pausa?"▶ seguir":"⏸";
  let titulo,h;
  if(modo===1){const vs=vistasAhora().filter(v=>{try{return v.hay()}catch(e){return false}});idx=((idx%vs.length)+vs.length)%vs.length;const v=vs[idx];titulo=v.titulo+" ("+(idx+1)+"/"+vs.length+")";
   const nueva=v.id+"|"+JSON.stringify(D.clientes)+"|"+JSON.stringify(D.sitios);if(!forzar&&nueva===firma)return;firma=nueva;h=v.pintar()}
@@ -415,8 +502,13 @@ function pintar(forzar){if(!D)return;
  vista.textContent=titulo;main.innerHTML='<div id=aj style="height:100%">'+h+'</div>';ajustar()}
 // si no entra en la pantalla, achica todo un poco en vez de cortarlo
 function ajustar(n=0){requestAnimationFrame(()=>{const aj=document.getElementById("aj");if(!aj||n>12)return;const r=main.clientHeight/main.scrollHeight;if(r<0.999){const z=(parseFloat(aj.style.zoom)||1)*Math.max(0.85,r*0.98);if(z<0.55)return;aj.style.zoom=z;ajustar(n+1)}})}
+let alI=0;function mostrarAlerta(){const L=window.AL||[];if(!L.length){alertasTx.textContent="";return}alI=alI%L.length;alertasTx.textContent=(L.length>1?"("+(alI+1)+"/"+L.length+") ":"")+L[alI]}
+// 03/12/2026 (pedido de N): cada alerta queda el tiempo necesario para leerla (8 a 25 s según el largo)
+(function rotarAl(){const t=(window.AL||[])[alI%Math.max(1,(window.AL||[]).length)]||"";setTimeout(()=>{alI++;mostrarAlerta();rotarAl()},Math.min(25000,Math.max(8000,t.length*70)))})();
 function siguiente(n){idx+=n;pintar(true)}
 setInterval(()=>{if(modo===1&&!pausa)siguiente(1);if(modo!==1&&Date.now()-ultimaTecla>180000){modo=1;pintar(true)}},(window.DATOS?.rotar_cada||20)*1000);
+document.getElementById("modo").addEventListener("click",e=>{const m=e.target.closest("[data-m]");if(!m)return;ultimaTecla=Date.now();modo=+m.dataset.m;idx=0;pintar(true)});
+document.getElementById("ctl").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(!b)return;ultimaTecla=Date.now();if(b.dataset.c==="p"){pausa=!pausa;pintar(true)}else{modo=1;siguiente(+b.dataset.c)}});
 document.addEventListener("keydown",e=>{ultimaTecla=Date.now();
  if(e.key==="1"||e.key==="2"||e.key==="3"){modo=+e.key;idx=0;pintar(true)}
  else if(e.key==="ArrowRight"){modo=1;siguiente(1)}else if(e.key==="ArrowLeft"){modo=1;siguiente(-1)}
