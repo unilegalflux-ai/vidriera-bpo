@@ -162,13 +162,36 @@ def escribir(datos):
     os.replace(tmp, OUT + "/datos.js")
 
 
+def pagina_al_dia(c):
+    """Cada 2 minutos: si en GitHub hay una pantalla nueva (vidriera.html), la baja sola. Sin esperar la media hora ni tocar el pendrive."""
+    base = (c.get("ACTUALIZAR_DESDE") or "").rstrip("/")
+    if not base:
+        return
+    import hashlib
+    for l in traer(base + "/lista.txt?t=" + str(int(time.time()))).splitlines():
+        partes = l.split()
+        if len(partes) == 2 and partes[1] == "vidriera.html":
+            destino = OUT + "/vidriera.html"
+            try:
+                actual = hashlib.sha256(open(destino, "rb").read()).hexdigest()
+            except OSError:
+                actual = ""
+            if actual != partes[0]:
+                with urllib.request.urlopen(urllib.request.Request(base + "/vidriera.html?t=" + str(int(time.time())), headers=UA), timeout=30) as r:
+                    nuevo = r.read()
+                if hashlib.sha256(nuevo).hexdigest() == partes[0]:
+                    with open(destino + ".nuevo", "wb") as f:
+                        f.write(nuevo)
+                    os.replace(destino + ".nuevo", destino)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     alarma = OUT + "/alarma.wav"
     if not os.path.exists(alarma):
         hacer_alarma(alarma)
     cache = {"pamela": None, "noticias": None, "tareas": None}
-    ult_lento, ult_sonido, vistas = 0, 0, set()
+    ult_lento, ult_sonido, ult_pagina, vistas = 0, 0, 0, set()
     while True:
         c = cfg()
         clientes = []
@@ -190,6 +213,12 @@ def main():
                 except Exception:
                     pass
             ult_lento = time.time()
+        if time.time() - ult_pagina > 120:
+            try:
+                pagina_al_dia(c)
+            except Exception:
+                pass
+            ult_pagina = time.time()
         try:
             sitios = json.load(open(OUT + "/estado.json", encoding="utf-8"))
         except Exception:
