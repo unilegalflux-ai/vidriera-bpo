@@ -11,6 +11,7 @@ import shutil
 import struct
 import subprocess
 import time
+import unicodedata
 import urllib.request
 import wave
 
@@ -213,13 +214,195 @@ def estado_pantalla(c):
     urllib.request.urlopen(req, timeout=20).read()
 
 
+
+# ---------------- vigilancia del reparto (rastro, detenido, desvío, puntos de carga) ----------------
+def _nm(x):
+    x = unicodedata.normalize("NFD", str(x or "").lower())
+    return "".join(ch for ch in x if unicodedata.category(ch) != "Mn").strip()
+
+
+def _dist(a, b):
+    """metros entre dos puntos (lat, lon)"""
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 6371000 * 2 * math.asin(math.sqrt(h))
+
+
+def _dist_tramo(p, a, b):
+    """metros desde p hasta el tramo recto a-b (aproximado, alcanza para una ciudad)"""
+    k = math.cos(math.radians(p[0]))
+    ax, ay, bx, by, px, py = a[1] * k, a[0], b[1] * k, b[0], p[1] * k, p[0]
+    dx, dy = bx - ax, by - ay
+    t = 0 if dx == dy == 0 else max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+    return _dist(p, (ay + t * dy, (ax + t * dx) / k))
+
+
+def _edad_min(v):
+    """'hace 1 h 38 min' -> 98; 'recién' -> 0; sin dato -> None"""
+    v = str(v or "").lower()
+    if not v or v in ("—", "-", "–"):
+        return None
+    if "reci" in v or "ahora" in v:
+        return 0
+    import re
+    h = re.search(r"(\d+)\s*h", v)
+    m = re.search(r"(\d+)\s*min", v)
+    if not h and not m:
+        return None
+    return (int(h.group(1)) * 60 if h else 0) + (int(m.group(1)) if m else 0)
+
+
+def _hhmm(t):
+    return time.strftime("%H:%M", time.localtime(t))
+
+
+def vigilar_reparto(clientes, c, est):
+    """Mira la posición del chofer cada 30 s. Devuelve (alertas, datos para la pantalla).
+    Reglas: GPS de más de 15 min = sin señal (nunca 'detenido'); detenido = GPS al día y sin moverse
+    fuera de una parada o punto de carga; desvío = lejos del camino entre la última entrega y la próxima (estimado)."""
+    hoy = time.strftime("%Y-%m-%d")
+    if est.get("dia") != hoy:
+        est.clear()
+        est.update({"dia": hoy, "circ": {}})
+    ahora = time.time()
+    det_min = float(c.get("MINUTOS_DETENIDO", "20") or 20)
+    desv_m = float(c.get("KM_DESVIO", "2") or 2) * 1000
+    nombres_carga, extra = [], {}
+    for x in (c.get("PUNTOS_CARGA") or "11 de Septiembre;El Retoño").split(";"):
+        x = x.strip()
+        if "@" in x:
+            n, ll = x.split("@", 1)
+            try:
+                la, lo = (float(v) for v in ll.split(","))
+                extra[n.strip()] = (la, lo)
+            except ValueError:
+                pass
+            x = n.strip()
+        if x:
+            nombres_carga.append(x)
+    alertas, salida = [], {}
+    for cl in clientes:
+        if not cl.get("ok"):
+            continue
+        d = cl["data"]
+        mp = d.get("mapa") or []
+        coords = {}
+        for m in mp:
+            if m.get("tipo") in ("parada", "carga") and m.get("lat") is not None:
+                coords[_nm(str(m.get("texto", "")).split(":")[0])] = (m["lat"], m["lon"])
+        choferes = [m for m in mp if m.get("tipo") == "chofer" and m.get("lat") is not None]
+        for t in d.get("tarjetas") or []:
+            tit = str(t.get("titulo", ""))
+            if "🚚" not in tit or "circuito" not in tit.lower() or "paradas" not in t:
+                continue
+            partes = [p.strip() for p in tit.replace("🚚", "").split("·")]
+            circ, chofer = partes[0], " · ".join(partes[1:])
+            color = circ.replace("Circuito", "").strip()
+            m = next((m for m in choferes if "(" + color + ")" in str(m.get("texto", ""))), None)
+            if m is None and chofer:
+                m = next((m for m in choferes if chofer.split(" ")[0] in str(m.get("texto", ""))), None)
+            if m is None and len(choferes) == 1:
+                m = choferes[0]
+            edad = next((_edad_min(n.get("valor")) for n in t.get("numeros") or [] if n.get("etiqueta") == "ubicación"), None)
+            paradas = t.get("paradas") or []
+            entregada = lambda p: "entregad" in _nm(p.get("estado"))
+            pend = [p for p in paradas if not entregada(p)]
+            activo = bool(pend) and any(p.get("hora") for p in paradas)   # ya salió y le quedan paradas
+            clave = cl["nombre"] + "|" + circ
+            s = est["circ"].setdefault(clave, {"rastro": [], "carga": {}, "ev": {}})
+            pos = (m["lat"], m["lon"]) if m is not None and edad is not None and edad <= 15 else None
+            r = s["rastro"]
+            if pos:
+                tpos = ahora - edad * 60
+                if not r or (tpos > r[-1][0] + 20 and (_dist((r[-1][1], r[-1][2]), pos) > 40 or tpos - r[-1][0] > 300)):
+                    r.append([round(tpos), pos[0], pos[1]])
+                    del r[:-600]
+            quieto = None
+            if pos and r:
+                qd = r[-1][0]
+                for q in reversed(r):
+                    if _dist((q[1], q[2]), pos) <= 120:
+                        qd = q[0]
+                    else:
+                        break
+                quieto = (ahora - qd) / 60
+            # puntos de carga: se mide cuánto tiempo pasa dentro de un radio de 200 m (estimado por GPS)
+            puntos = {}
+            for n in nombres_carga:
+                k = next((k for k in coords if _nm(n) in k or k in _nm(n)), None)
+                if n in extra:
+                    puntos[n] = extra[n]
+                elif k:
+                    puntos[n] = coords[k]
+            for n, pc in puntos.items():
+                vis = s["carga"].setdefault(n, [])
+                if pos:
+                    dentro = _dist(pos, pc) <= 200
+                    abierta = vis and vis[-1][1] is None
+                    if dentro and not abierta:
+                        vis.append([round(ahora - edad * 60), None])
+                    elif not dentro and abierta:
+                        vis[-1][1] = round(ahora - edad * 60)
+            todos = list(coords.values()) + list(puntos.values())
+            cerca = bool(pos) and any(_dist(pos, q) <= 250 for q in todos)
+            # tramo previsto: de la última entrega a la próxima parada
+            hechas = sorted([p for p in paradas if entregada(p) and p.get("hora")], key=lambda p: p["hora"])
+            prox = next((p for p in pend if "va para" in _nm(p.get("estado"))), None) or (sorted(pend, key=lambda p: p.get("n") or 0)[0] if pend else None)
+            a = coords.get(_nm(hechas[-1]["nombre"])) if hechas else None
+            b = coords.get(_nm(prox["nombre"])) if prox else None
+            if prox and any(_nm(n) in _nm(prox["nombre"]) and s["carga"].get(n) for n in puntos):
+                b = None   # la "próxima" es un punto de carga donde ya estuvo: no hay tramo para comparar
+            desvio_m = _dist_tramo(pos, a, b) if (pos and a and b) else None
+            ev = s["ev"]
+
+            def evento(tipo, cond, inicio, texto):
+                if cond:
+                    ev.setdefault(tipo, inicio)
+                    alertas.append({"de": cl["nombre"], "texto": texto(ev[tipo]), "desde": _hhmm(ev[tipo]), "reparto": tipo})
+                else:
+                    ev.pop(tipo, None)
+
+            evento("sin_senal", activo and (edad is None or edad > 15) and c.get("ALARMA_SIN_SENAL", "si").lower() != "no",
+                   ahora - (edad or 0) * 60,
+                   lambda i: circ + ": dejó de compartir la ubicación (última de las " + _hhmm(i) + ")")
+            evento("detenido", activo and bool(pos) and not cerca and quieto is not None and quieto >= det_min,
+                   ahora - (quieto or 0) * 60,
+                   lambda i: circ + ": detenido desde las " + _hhmm(i) + " en un lugar que no es parada ni punto de carga")
+            evento("desvio", activo and desvio_m is not None and desvio_m > desv_m and _dist(pos, b) > 1000 and not cerca,
+                   ahora,
+                   lambda i: circ + ": posible desvío de la ruta prevista desde las " + _hhmm(i) + " (entre " + hechas[-1]["nombre"] + " y " + prox["nombre"] + ", estimado)")
+            salida[clave] = {
+                "cliente": cl["nombre"], "circ": circ,
+                "rastro": [[_hhmm(q[0]), q[1], q[2]] for q in r[-300:]],
+                "gps_min": edad, "quieto_min": None if quieto is None else round(quieto),
+                "en_parada": cerca, "desvio_km": None if desvio_m is None else round(desvio_m / 1000, 1),
+                "carga": [{"nombre": n, "coords": list(puntos[n]),
+                           "visitas": [{"llego": _hhmm(v[0]), "salio": _hhmm(v[1]) if v[1] else None,
+                                        "min": round(((v[1] or ahora) - v[0]) / 60)} for v in s["carga"].get(n, [])]}
+                          for n in nombres_carga if n in puntos] +
+                         [{"nombre": n, "coords": None, "visitas": []} for n in nombres_carga if n not in puntos],
+                "eventos": [{"tipo": k, "desde": _hhmm(v)} for k, v in ev.items()],
+            }
+    return alertas, salida
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     alarma = OUT + "/alarma.wav"
     if not os.path.exists(alarma):
         hacer_alarma(alarma)
     cache = {"pamela": None, "noticias": None, "tareas": None}
+    guardado = OUT + "/ntfy_cache.json"   # ntfy borra los archivos a las 3 h: se guarda la ultima copia buena
+    try:
+        cache.update({k: v for k, v in json.load(open(guardado, encoding="utf-8")).items() if k in cache})
+    except Exception:
+        pass
     ult_lento, ult_sonido, ult_pagina, ult_estado, vistas = 0, 0, 0, 0, set()
+    archivo_rep = OUT + "/reparto_estado.json"
+    try:
+        est_rep = json.load(open(archivo_rep, encoding="utf-8"))
+    except Exception:
+        est_rep = {}
     while True:
         c = cfg()
         clientes = []
@@ -238,6 +421,9 @@ def main():
                     nuevo = ntfy_ultimo(tema, etiqueta)
                     if nuevo:
                         cache[k] = nuevo
+                        with open(guardado + ".tmp", "w", encoding="utf-8") as f:
+                            json.dump(cache, f, ensure_ascii=False)
+                        os.replace(guardado + ".tmp", guardado)
                 except Exception:
                     pass
             ult_lento = time.time()
@@ -268,6 +454,15 @@ def main():
                 continue
             for a in cl["data"].get("alertas", []) or []:
                 alertas.append({"de": cl["nombre"], "texto": a.get("texto", ""), "desde": a.get("desde", "")})
+        reparto = {}
+        try:
+            al_rep, reparto = vigilar_reparto(clientes, c, est_rep)
+            alertas += al_rep
+            with open(archivo_rep + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(est_rep, f)
+            os.replace(archivo_rep + ".tmp", archivo_rep)
+        except Exception as e:
+            alertas.append({"de": "Vidriera", "texto": "falló la vigilancia del reparto (" + type(e).__name__ + ")", "desde": ""})
         claves = {a["de"] + "|" + a["texto"] for a in alertas}
         nuevas = claves - vistas
         if nuevas and time.time() - ult_sonido > 60 and c.get("ALARMA_SONORA", "si").lower() != "no":
@@ -275,7 +470,7 @@ def main():
             ult_sonido = time.time()
         vistas = claves
         escribir({"hora": time.strftime("%d/%m/%Y %H:%M:%S"), "sitios": sitios.get("sitios", []), "sitios_hora": sitios.get("hora", ""),
-                  "clientes": clientes, "alertas": alertas, "pamela": cache["pamela"], "noticias": cache["noticias"], "tareas": cache["tareas"],
+                  "clientes": clientes, "alertas": alertas, "pamela": cache["pamela"], "noticias": cache["noticias"], "tareas": cache["tareas"], "reparto": reparto,
                   "rotar_cada": int(c.get("SEGUNDOS_POR_PANTALLA", "20") or 20), "version": version()})
         time.sleep(30)
 

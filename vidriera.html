@@ -66,7 +66,8 @@ table.au td,table.au th{padding:3px 6px;font-size:14px;white-space:nowrap}table.
 .k3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.k3 .kp{min-width:0;padding:4px 6px}.k3 .kp b{font-size:22px}
 .lp{margin-top:6px;overflow:hidden;flex:1}.lp.c2{column-count:2;column-gap:10px}.lp.c2 .sp{break-inside:avoid}.sp{display:flex;justify-content:space-between;gap:8px;padding:2px 6px;border-radius:6px;font-size:14px}.sp .h{color:var(--s);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}.sp.a{background:rgba(230,167,0,.15);border-left:3px solid var(--amar)}.sp.r{background:rgba(229,72,77,.16);border-left:3px solid var(--rojo)}.sp small{color:var(--s)}
 .dp{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--azul)}
-.z5{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.r5{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:2px 0;border-bottom:1px solid #222a35}.r5 b{font-variant-numeric:tabular-nums}.r5 .g,.g{color:var(--s);font-weight:400}
+.z5{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.05fr) minmax(0,1fr) minmax(0,1.6fr);gap:10px}
+.chat{display:flex;flex-direction:column}.cml{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}.cm{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;line-height:1.35;flex-shrink:0}.r5{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:2px 0;border-bottom:1px solid #222a35}.r5 b{font-variant-numeric:tabular-nums}.r5 .g,.g{color:var(--s);font-weight:400}
 .sec{font-size:19px;margin:10px 0 6px}.est{color:#fff;font-weight:800;font-size:12px;border-radius:6px;padding:3px 8px;white-space:nowrap}
 table.pr{width:100%;border-collapse:collapse}table.pr td,table.pr th{padding:5px 8px;border-bottom:1px solid #222a35;font-size:15px;vertical-align:top;text-align:left}table.pr th{color:var(--s);font-size:12px;text-transform:uppercase}table.pr .g{color:var(--s);font-size:13px}table.pr .w{max-width:330px}
 .cl{font-size:11px;background:#334;border-radius:6px;padding:1px 6px}
@@ -77,7 +78,8 @@ table.pr{width:100%;border-collapse:collapse}table.pr td,table.pr th{padding:5px
 .cpb{padding:8px 12px}.pb{background:rgba(229,72,77,.16);border-left:4px solid var(--rojo);padding:4px 8px;font-size:15px;margin-bottom:6px;border-radius:4px}
 .rl{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #222a35;font-size:16px}.rl i{font-style:normal;color:var(--s);text-align:right}.rl i b{color:var(--t);font-size:18px}.rl.falla span{color:#ff8f93}.rl.atencion span{color:var(--amar)}
 .gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-bottom:12px}.cg{background:var(--p);border:1px solid var(--b);border-top:5px solid var(--verde);border-radius:12px;padding:10px 14px}.cg.atencion{border-top-color:var(--amar)}.cg.falla{border-top-color:var(--rojo)}.cg.nd3{border-top-color:var(--gris,#6b7684);opacity:.85}.cg h3{margin:0 0 6px;font-size:18px}
-.rg{display:flex;gap:10px;align-items:baseline;padding:2px 0}.rg b{font-size:24px;min-width:70px;font-variant-numeric:tabular-nums}.rg span{color:var(--s);font-size:15px}
+.rg{display:flex;gap:10px;align-items:baseline;padding:2px 0}.rg b{font-size:24px;min-width:70px;font-variant-numeric:tabular-nums}.rg span{color:var(--s);font-size:15px;flex:1;min-width:0}
+.rg b.lg{font-size:17px;min-width:0;max-width:62%;overflow-wrap:anywhere}
 footer{position:fixed;right:14px;bottom:6px;color:#56636f;font-size:12px}
 </style>
 </head>
@@ -157,12 +159,22 @@ function vResumen(){const cv=controlesVivo();let h=semaforo()+(cv.length?'<div c
  if(!(D.clientes||[]).length)h+='<div class=vacio>Todavía no hay vidrieras de clientes cargadas.<br><small>Usá AGREGAR_A_LA_VIDRIERA en el pendrive.</small></div>';
  return h}
 function conMapa(id,puntos,lista){setTimeout(()=>dibujar(id,puntos),30);return '<div class=dos><div id="'+id+'" class=mapa></div><div class=col>'+lista+'</div></div>'}
-function dibujar(id,pts){if(!window.L)return;const el=document.getElementById(id);if(!el)return;
+function dibujar(id,pts,ex){if(!window.L)return;const el=document.getElementById(id);if(!el)return;ex=ex||{};
  try{const m=L.map(el,{zoomControl:false}).setView([-31.42,-64.19],12);m.attributionControl.setPrefix(false);L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:18,attribution:"Mapa © Esri"}).addTo(m);
- const b=[];for(const p of pts){if(p.lat==null)continue;b.push([p.lat,p.lon]);
-  if(p.tipo==="chofer")L.marker([p.lat,p.lon],{icon:L.divIcon({html:'<div style="display:flex;align-items:center;gap:3px;white-space:nowrap"><span style="font-size:30px">🚚</span><b style="background:'+(p.gris?'#666':'#111')+';color:#fff;border-radius:6px;padding:2px 7px;font-size:14px">'+esc(p.texto)+'</b></div>',className:"",iconSize:[160,34],iconAnchor:[17,17]})}).addTo(m);
+ const b=[];
+ if(ex.ruta&&ex.ruta.length>1)L.polyline(ex.ruta,{color:"#1f2a44",weight:3,opacity:.55,dashArray:"7 7"}).addTo(m);
+ if(ex.rastro&&ex.rastro.length>1){L.polyline(ex.rastro,{color:"#7b3fe4",weight:5,opacity:.8}).addTo(m);for(const q of ex.rastro)b.push(q)}
+ for(const c of ex.carga||[]){if(!c.coords)continue;b.push(c.coords);L.marker(c.coords,{icon:L.divIcon({html:'<div style="display:flex;align-items:center;gap:3px;white-space:nowrap"><span style="font-size:24px">🏭</span><b style="background:#e8590c;color:#fff;border-radius:6px;padding:1px 6px;font-size:13px">Carga · '+esc(c.nombre)+(c.tx?' · '+esc(c.tx):'')+'</b></div>',className:"",iconSize:[200,28],iconAnchor:[13,14]}),zIndexOffset:500}).addTo(m)}
+ for(const p of pts){if(p.lat==null)continue;b.push([p.lat,p.lon]);
+  if(p.tipo==="chofer")L.marker([p.lat,p.lon],{icon:L.divIcon({html:'<div style="display:flex;align-items:center;gap:3px;white-space:nowrap"><span style="font-size:30px">🚚</span><b style="background:'+(p.gris?'#666':'#111')+';color:#fff;border-radius:6px;padding:2px 7px;font-size:14px">'+esc(p.texto)+'</b></div>',className:"",iconSize:[260,34],iconAnchor:[17,17]}),zIndexOffset:1000}).addTo(m);
+  else if(p.n!=null){const z=p.prox?32:24,col=COL[p.color]||COL.azul;L.marker([p.lat,p.lon],{icon:L.divIcon({html:'<div style="width:'+z+'px;height:'+z+'px;border-radius:50%;background:'+col+';border:2px solid #fff;color:#fff;font:700 '+(p.prox?15:12)+'px sans-serif;display:flex;align-items:center;justify-content:center;opacity:'+(p.opac??1)+(p.prox?';box-shadow:0 0 0 5px #ffd43b':'')+'">'+esc(p.n)+'</div>',className:"",iconSize:[z,z],iconAnchor:[z/2,z/2]}),zIndexOffset:p.prox?800:0}).bindTooltip(esc(p.n+". "+p.nombre)).addTo(m)}
   else L.circleMarker([p.lat,p.lon],{radius:9,color:"#fff",weight:2,opacity:p.opac??1,fillColor:COL[p.color]||p.color||COL.azul,fillOpacity:p.opac??.95}).bindTooltip(esc(p.texto)).addTo(m)}
  if(b.length)m.fitBounds(b,{padding:[40,40],maxZoom:15})}catch(e){}}
+function latasFabrica(){let tot={},n=0,hs=[];for(const c of clientesOk()){const e=c.data.envases_entregados_a_enriquez_hoy;if(!e||typeof e!=="object")continue;n++;for(const[k,v]of Object.entries(e)){if(k==="hora"){hs.push(c.nombre+" "+v);continue}const nv=+v;if(!isNaN(nv))tot[k]=(tot[k]||0)+nv}}
+ return n?{...tot,tx:Object.entries(tot).map(([k,v])=>v+" "+k).join(", ")+(hs.length?" ("+hs.join(", ")+")":"")}:null}
+function fabDe(f,k){if(!f)return null;k=norm(k);if(/lata/.test(k)&&/(cargad|retirad).*(fabrica|planta)/.test(k))return f.latas??null;if(/bandeja/.test(k)&&/(cargad|retirad).*(fabrica|planta)/.test(k))return f.bandejas??null;return null}
+function repDe(x){const R=D?.reparto||{};return R[x.t.cliente+"|"+x.circ]||null}
+const tapar=t=>String(t||"").replace(/\+?\d[\d\s-]{6,}\d/g,"•••");
 
 // ---------- reparto: una pantalla por circuito con todo lo que pasa
 const hm=h=>{const m=String(h||"").match(/(\d{1,2}):(\d{2})/);if(!m)return null;const d=new Date();d.setHours(+m[1],+m[2],0,0);return d};
@@ -324,9 +336,10 @@ function analizar(t){const partes=String(t.titulo).replace("🚚","").split("·"
 // alertas de toda la operación, separadas por tipo y con antigüedad
 function alertasTodas(){const out=[],rep=new Set(circuitos().map(t=>t.cliente)),cat=(x,cli)=>/preventist|whatsapp|venta|captaci|vendedor|interesad|redes|publica/i.test(x)?"Comercial":rep.has(cli)&&/remito|chofer|parada|ubicaci|carga|devoluc|tormenta|granizo|viento|reparto|circuito|envase|bandeja|jaula|llegu|entrega/i.test(x)?"Logística":"Administración";
  for(const c of clientesOk())for(const a of c.data.alertas||[])out.push({cat:cat(a.texto,c.nombre),proy:c.nombre,txt:a.texto,desde:a.desde||"",grav:/no responde|caíd|fall|no mandó|sin remitos|tormenta|granizo/i.test(a.texto)?3:2});
+ for(const a of D?.alertas||[])if(a.reparto)out.push({cat:"Logística",proy:a.de,txt:a.texto,desde:a.desde||"",grav:3});
  for(const x of circuitos().map(analizar)){
   for(const p of x.sinCerrar)out.push({cat:"Logística",proy:x.t.cliente,txt:x.chofer.split(" ")[0]+": visita a "+p.nombre+" abierta desde "+p.hora+" sin cerrar (siguió entregando)",desde:p.hora,grav:2});
-  if(x.gps!=null&&x.gps>15&&!x.termino)out.push({cat:"Logística",proy:x.t.cliente,txt:x.circ+": sin señal GPS hace "+durTx(x.gps),desde:"",grav:3});
+  if(!D?.reparto&&x.gps!=null&&x.gps>15&&!x.termino)out.push({cat:"Logística",proy:x.t.cliente,txt:x.circ+": sin señal GPS hace "+durTx(x.gps),desde:"",grav:3});
   if(x.actual&&x.actual.min>40)out.push({cat:"Logística",proy:x.t.cliente,txt:x.circ+": hace "+durTx(x.actual.min)+" en "+x.actual.nombre,desde:x.actual.hora,grav:3});
   for(const p of x.fallidas)out.push({cat:"Logística",proy:x.t.cliente,txt:x.circ+": "+p.nombre+" — "+(p.recepcion||p.estado),desde:p.hora||"",grav:3});
   for(const r of x.t.reclamos||[])out.push({cat:"Logística",proy:x.t.cliente,txt:"Reclamo de "+r.local+": "+(r.detalle||"sin detalle"),desde:r.hora||"",grav:2});
@@ -345,9 +358,15 @@ function vCentro(sel){const xs=circuitos().map(analizar),x=xs[sel]||xs[0];if(!x)
  const porCat=["Logística","Comercial","Administración"].map(k=>[k,al.filter(a=>a.cat===k)]);
  h+='<div class=z2>'+porCat.map(([k,l])=>'<div class="ac '+(l.some(a=>a.grav>=3)?"r":l.length?"a":"")+'"><b>'+k+' ('+l.length+')</b>'+(l.slice(0,2).map(a=>'<div class=l1>'+chip(a.proy)+' '+esc(a.txt)+(a.desde?' <small>desde '+esc(a.desde)+'</small>':'')+'</div>').join("")||'<div class=tx>Sin alertas</div>')+(l.length>2?'<small>+'+(l.length-2)+' más en el panel de alertas</small>':'')+'</div>').join("")+'</div>';
  // ZONA 3 (mapa) + ZONA 4 (ficha)
- const pts=[];for(const y of xs){for(const m of mapa("parada").filter(m=>m.cliente===y.t.cliente)){const est=String(m.texto||"").split(":").slice(1).join(":");pts.push({...m,color:ES.ent.test(est)?"verde":ES.mal.test(est)?"rojo":ES.lug.test(est)?"amarillo":"azul",opac:y===x?0.95:0.4})}}
- for(const m of mapa("chofer")){const viejo=x.gps!=null&&x.gps>15;pts.push({...m,texto:String(m.texto).split(" ")[0]+(viejo?" · sin señal":""),gris:viejo})}
- setTimeout(()=>dibujar("mC",pts),30);
+ const rp=repDe(x),evR=(rp?.eventos||[]).map(e=>e.tipo);
+ if(rp&&!x.termino&&x.gps!=null&&x.gps<=15){if(evR.includes("detenido")){x.estado="Detenido hace "+durTx(rp.quieto_min)+" en un lugar que no es parada";x.col=COL.rojo}else if(evR.includes("desvio")){x.estado="Posible desvío: está a "+rp.desvio_km+" km del camino previsto";x.col=COL.rojo}}
+ const pts=[],ruta=[];for(const y of xs){for(const m of mapa("parada").filter(m=>m.cliente===y.t.cliente)){const nom=String(m.texto||"").split(":")[0],est=String(m.texto||"").split(":").slice(1).join(":"),p=y.ps.find(q=>norm(q.nombre)===norm(nom));
+  pts.push({...m,n:p?p.n:null,nombre:nom,prox:y===x&&p&&(p===y.prox||/va para/i.test(p.estado)),color:p&&p.mal?"rojo":ES.ent.test(est)?"verde":ES.mal.test(est)?"rojo":ES.lug.test(est)?"amarillo":"azul",opac:y===x?0.95:0.4});
+  if(y===x&&p)ruta.push([p.n,[m.lat,m.lon]])}}
+ const px=x.ps.find(p=>/va para/i.test(p.estado))||x.prox;
+ for(const m of mapa("chofer")){const viejo=x.gps!=null&&x.gps>15;pts.push({...m,texto:String(m.texto).split(" ")[0]+(viejo?" · sin señal":px?" · va a "+px.n+". "+px.nombre:""),gris:viejo})}
+ const cgx=(rp?.carga||[]).map(c=>{const u=(c.visitas||[]).slice(-1)[0];return {...c,tx:u?(u.salio?u.llego+"–"+u.salio:"desde "+u.llego):""}});
+ setTimeout(()=>dibujar("mC",pts,{ruta:ruta.sort((a,b)=>a[0]-b[0]).map(r=>r[1]),rastro:(rp?.rastro||[]).map(q=>[q[1],q[2]]),carga:cgx}),30);
  const foto=/^https:\/\//.test(x.t.foto||"")?'<img src="'+esc(x.t.foto)+'" class=av>':'<div class="av vac">sin selfie hoy</div>';
  const veh=x.t.vehiculo&&typeof x.t.vehiculo==="object"?[x.t.vehiculo.marca,x.t.vehiculo.modelo].filter(Boolean).join(" "):(x.t.vehiculo||"");
  const pat=!x.t.patente||/sin declarar/i.test(x.t.patente)?'<span class=bad>⚠️ Sin patente declarada</span>':'<span class=ok>🚗 '+esc(x.t.patente)+(veh?' · '+esc(veh):'')+'</span>';
@@ -367,15 +386,24 @@ function vCentro(sel){const xs=circuitos().map(analizar),x=xs[sel]||xs[0];if(!x)
   +kpi(x.t.km_total!=null?esc(x.t.km_total)+" km":"—","km del recorrido",null,x.t.km_total!=null?(x.t.km_hechos!=null?esc(x.t.km_hechos)+" km hechos":""):"falta que Enríquez lo mande")+'</div>'
   +'<div class=nd2>Incidencias: <b style="color:'+(x.inc?COL.rojo:COL.verde)+'">'+x.inc+'</b> · Bultos: <i>no disponible</i> · Desvío del horario: <i>no hay horario planificado</i></div>'
   +'<div class="lp'+(orden.length>8?' c2':'')+'">'+orden.map(fila).join("")+'</div></div>';
- h+='<div class=z34><div class=z3><div id=mC class=mapa></div><div class=ley><span><i style="background:'+COL.verde+'"></i>entregada</span><span><i style="background:'+COL.azul+'"></i>pendiente</span><span><i style="background:'+COL.amarillo+'"></i>en el local</span><span><i style="background:'+COL.rojo+'"></i>problema</span><span>🚚 posición actual · gris = sin señal</span></div></div>'+ficha+'</div>';
- // ZONA 5: flota, mercadería, DistriApp, alertas
- const dev=tarjetas(t=>/devoluciones/i.test(t))[0],dis=tarjetas(t=>/muestras distriapp|entregas y muestras/i.test(t))[0],nv=(t,k)=>t?.numeros?.find(n=>n.etiqueta===k)?.valor??"–";
- const env=x.t.envases&&Object.keys(x.t.envases).length?Object.entries(x.t.envases).map(([k,v])=>'<div class=r5><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>').join(""):'<div class=r5><span>Bandejas y jaulas</span><b class=g>sin anotar hoy</b></div>';
+ h+='<div class=z34><div class=z3><div id=mC class=mapa></div><div class=ley><span><i style="background:'+COL.verde+'"></i>entregada</span><span><i style="background:'+COL.azul+'"></i>pendiente</span><span><i style="background:'+COL.amarillo+'"></i>en el local</span><span><i style="background:'+COL.rojo+'"></i>problema</span><span>🚚 chofer (gris: sin señal)</span><span><i style="background:#7b3fe4;border-radius:2px"></i>hecho</span><span>- - previsto</span><span>🏭 carga</span></div></div>'+ficha+'</div>';
+ // ZONA 5: flota, puntos de carga, latas (chofer y fábrica), chat con Hermes
+ const R=Object.values(D?.reparto||{}),nEv=t=>R.filter(r=>(r.eventos||[]).some(e=>e.tipo===t)).length;
+ const cgB=(rp?.carga||[]).map(c=>{const v=c.visitas||[],u=v[v.length-1];let tx;
+   if(!c.coords)tx='<b class=g>falta su ubicación</b>';else if(!u)tx='<b class=g>no pasó todavía</b>';
+   else if(!u.salio)tx='<b style="color:'+(u.min>40?COL.rojo:COL.amarillo)+'">está ahí desde '+esc(u.llego)+' · '+durTx(u.min)+'</b>';
+   else tx='<b>'+esc(u.llego)+' a '+esc(u.salio)+' · '+durTx(u.min)+'</b>';
+   return '<div class=r5><span>🏭 '+esc(c.nombre)+(v.length>1?' ('+v.length+' veces)':'')+'</span>'+tx+'</div>'}).join("");
+ const fab=latasFabrica(),env=x.t.envases||{},kE=Object.keys(env);
+ const lat='<div class=r5 style="color:var(--s)"><span></span><span>chofer · fábrica</span></div>'+(kE.length?kE.map(k=>{const f=fabDe(fab,k);const dif=f!=null&&+f!==+env[k];return '<div class=r5><span>'+esc(k)+'</span><b'+(dif?' style="color:'+COL.rojo+'"':'')+'>'+esc(env[k])+' · '+(f==null?'<span class=g>—</span>':esc(f))+'</b></div>'}).join(""):'<div class=r5><span>Latas y bandejas</span><b class=g>el chofer no anotó nada hoy</b></div>')
+   +(fab?'<div class=r5><span>Fábrica informó</span><b>'+esc(fab.tx)+'</b></div>':'<div class=r5><span class=g>La fábrica todavía no informa las latas que entrega</span></div>');
+ const ch=(x.t.chat||[]).slice(-9),esH=d=>/hermes/i.test(d||"");
+ const chat='<div class="box chat"><h4>Chat de '+esc(x.chofer.split(" ")[0])+' con Hermes'+(ch.length?' · último '+esc(ch[ch.length-1].hora||""):'')+'</h4><div class=cml>'+(ch.map(m=>'<div class=cm><span class=g>'+esc(m.hora||"")+'</span> <b style="color:'+(esH(m.de)?COL.azul:"#ff9a4d")+'">'+esc(esH(m.de)?"Hermes":(m.de||"Chofer"))+':</b> '+esc(tapar(m.texto))+'</div>').join("")||'<div class=tx>Sin mensajes hoy.</div>')+'</div></div>';
  h+='<div class=z5>'
-  +'<div class=box><h4>Flota</h4><div class=r5><span>En ruta</span><b>'+T.ruta+'</b></div><div class=r5><span>Terminaron</span><b>'+xs.filter(y=>y.termino).length+'</b></div><div class=r5><span>Sin señal GPS</span><b>'+T.ss+'</b></div><div class=r5><span>Demora en un local (+40 min)</span><b>'+xs.filter(y=>y.actual&&y.actual.min>40).length+'</b></div><div class=r5><span>Detenidos en la calle</span><b class=g>no se puede saber</b></div>'+(()=>{const cl=tarjetas(t=>/clima/i.test(t))[0];return cl?'<div class=r5><span>⛈️ '+esc(cl.texto||"")+'</span></div>':''})()+'</div>'
-  +'<div class=box><h4>Mercadería</h4><div class=r5><span>Bultos cargados / entregados</span><b class=g>no disponible</b></div>'+env+'<div class=r5><span>Devoluciones hoy</span><b>'+nv(dev,"en total")+'</b></div><div class=r5><span>Sin autorización / no coinciden</span><b>'+nv(dev,"sin autorización")+' / '+nv(dev,"no coinciden")+'</b></div></div>'
-  +'<div class=box><h4>DistriApp: viajes y muestras</h4><div class=r5><span>Viajes extra a confirmar</span><b>'+nv(dis,"viajes extra a confirmar")+'</b></div><div class=r5><span>Muestras en camino</span><b>'+nv(dis,"muestras en camino")+'</b></div><div class=r5><span>Sin stock en fábrica</span><b>'+nv(dis,"sin stock en fábrica")+'</b></div><div class=r5><span>Muestras entregadas hoy</span><b class=g>no disponible</b></div></div>'
-  +'<div class=box><h4>Alertas y novedades ('+al.length+')</h4>'+al.slice(0,5).map(a=>'<div class=r5 style="color:'+(a.grav>=3?"#ffb4b4":"var(--t)")+'"><span>'+chip(a.proy)+' '+esc(a.txt).slice(0,70)+'</span><b class=g>'+esc(a.desde)+'</b></div>').join("")+'</div>'
+  +'<div class=box><h4>Flota</h4><div class=r5><span>En ruta</span><b>'+T.ruta+'</b></div><div class=r5><span>Terminaron</span><b>'+xs.filter(y=>y.termino).length+'</b></div><div class=r5><span>Sin señal GPS</span><b>'+T.ss+'</b></div><div class=r5><span>Detenidos fuera de parada</span><b'+(nEv("detenido")?' style="color:'+COL.rojo+'"':'')+'>'+(D?.reparto?nEv("detenido"):'<span class=g>no se puede saber</span>')+'</b></div><div class=r5><span>Posible desvío de ruta</span><b'+(nEv("desvio")?' style="color:'+COL.rojo+'"':'')+'>'+(D?.reparto?nEv("desvio"):'<span class=g>no se puede saber</span>')+'</b></div></div>'
+  +'<div class=box><h4>Puntos de carga · tiempo por GPS</h4>'+(cgB||'<div class=r5><span class=g>Sin datos todavía</span></div>')+(x.gps==null||x.gps>15?'<div class=r5><span class=g>Sin GPS al día no se puede medir</span></div>':'')+'</div>'
+  +'<div class=box><h4>Latas y bandejas</h4>'+lat+'</div>'
+  +chat
   +'</div></div>';
  return h}
 
@@ -404,23 +432,24 @@ function hayArreglar(){return true}
 
 // ================= CONTROLES EN VIVO (cada vez que llegan datos) =================
 function horaDatos(h){const m=String(h||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);return m?new Date(+m[3],+m[2]-1,+m[1],+m[4],+m[5]):null}
+const DIFS={};
 function controlesVivo(){const out=[],ok=clientesOk(),num=(t,k)=>{const v=t?.numeros?.find(n=>n.etiqueta===k)?.valor;const n=parseInt(String(v??"").replace(/\D/g,""),10);return isNaN(n)?null:n};
  for(const c of D?.clientes||[]){if(!c.ok){out.push({proy:c.nombre,txt:"no responde: no se ven sus datos",grav:3});continue}
   const h=horaDatos(c.data.hora);if(h&&Date.now()-h>5*6e4)out.push({proy:c.nombre,txt:"datos viejos: la última actualización es de las "+h.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"}),grav:3})}
  // remitos: se compara solo si cada marca manda "remitos_enviados_hoy" (pedido abierto); antes no, para no dar alertas falsas
  const enr=ok.find(c=>/enr/i.test(norm(c.nombre)));
- if(enr)for(const c of ok){const env=c.data.remitos_enviados_hoy;if(env==null)continue;const t=(enr.data.tarjetas||[]).find(t=>norm(t.titulo).includes("remitos "+norm(c.nombre).split(" ").pop()));const rec=num(t,"hoy");
-  if(rec!=null&&+env!==rec)out.push({proy:"Enríquez",txt:"remitos de "+c.nombre+" no coinciden: mandó "+env+" y Enríquez recibió "+rec,grav:3})}
+ if(enr)for(const c of ok){if(c===enr)continue;let env=c.data.remitos_enviados_hoy;if(env==null){for(const t of c.data.tarjetas||[])for(const n of t.numeros||[])if(/remitos de hoy mandados a enr/.test(norm(n.etiqueta))){const v=parseInt(String(n.valor).replace(/\D/g,''),10);if(!isNaN(v))env=v}}if(env==null)continue;const t=(enr.data.tarjetas||[]).find(t=>(norm(t.titulo).startsWith("remitos")&&norm(t.titulo).includes(norm(c.nombre))));const rec=num(t,"hoy");
+  const kk='rem|'+c.nombre;if(rec!=null&&+env!==rec){DIFS[kk]=DIFS[kk]||Date.now();if(Date.now()-DIFS[kk]>10*6e4)out.push({proy:"Enríquez",txt:"remitos de "+c.nombre+" no coinciden: "+c.nombre+" dice que mandó "+env+" para hoy y Enríquez recibió "+rec+" (desde las "+new Date(DIFS[kk]).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+")",grav:3})}else delete DIFS[kk]}
  // automatizaciones que dicen "bien" pero su última corrida es demasiado vieja
  for(const c of ok)for(const a of c.data.agentes||[]){const e=evaluar({...a,ref:horaDatos(c.data.hora)},new Date());if(e.nota==="atrasada")out.push({proy:c.nombre,txt:"«"+a.nombre+"» dice que anda pero no corre desde "+a.ultima,grav:2})}
  // reparto
  for(const x of circuitos().map(analizar)){for(const p of x.sinCerrar)out.push({proy:x.t.cliente,txt:"visita a "+p.nombre+" abierta desde "+p.hora+" y el chofer siguió entregando",grav:2});
-  if(x.gps!=null&&x.gps>15&&!x.termino)out.push({proy:x.t.cliente,txt:x.circ+": sin señal GPS hace "+durTx(x.gps),grav:3})}
+  if(!D?.reparto&&x.gps!=null&&x.gps>15&&!x.termino)out.push({proy:x.t.cliente,txt:x.circ+": sin señal GPS hace "+durTx(x.gps),grav:3})}
  return out}
 
 // ================= HOJAS POR PROYECTO (v3): una hoja por proyecto, en palabras simples =================
 // Cada tarjeta se muestra como renglones "número  qué es", para leer de lejos.
-function cardG(t){const n=(t.numeros||[]).map(x=>'<div class=rg><b>'+esc(x.valor)+'</b><span>'+esc(x.etiqueta)+'</span></div>').join("");
+function cardG(t){const n=(t.numeros||[]).map(x=>'<div class=rg><b'+(String(x.valor??'').length>9?' class=lg':'')+'>'+esc(x.valor)+'</b><span>'+esc(x.etiqueta)+'</span></div>').join("");
  return '<div class="cg '+esc(t.estado||"")+'"><h3>'+esc(String(t.titulo).replace(/^[^\wÁÉÍÓÚÑáéíóúñ]+/,""))+'</h3>'+n+(t.texto?'<p class=tx>'+esc(t.texto)+'</p>':'')+'</div>'}
 const cli=n=>clientesOk().find(c=>norm(c.nombre).includes(norm(n)));
 const tarjetasDe=(n,re)=>((cli(n)?.data.tarjetas)||[]).filter(t=>!re||re.test(t.titulo||""));
@@ -502,7 +531,7 @@ function pintar(forzar){if(!D)return;
  vista.textContent=titulo;main.innerHTML='<div id=aj style="height:100%">'+h+'</div>';ajustar()}
 // si no entra en la pantalla, achica todo un poco en vez de cortarlo
 function ajustar(n=0){requestAnimationFrame(()=>{const aj=document.getElementById("aj");if(!aj||n>12)return;const r=main.clientHeight/main.scrollHeight;if(r<0.999){const z=(parseFloat(aj.style.zoom)||1)*Math.max(0.85,r*0.98);if(z<0.55)return;aj.style.zoom=z;ajustar(n+1)}})}
-const VERSION_PANTALLA="03/12 19:15";let alI=0;function mostrarAlerta(){const L=window.AL||[];if(!L.length){alertasTx.textContent="";return}alI=alI%L.length;alertasTx.textContent=(L.length>1?"("+(alI+1)+"/"+L.length+") ":"")+L[alI]}
+const VERSION_PANTALLA="11/12 16:00";let alI=0;function mostrarAlerta(){const L=window.AL||[];if(!L.length){alertasTx.textContent="";return}alI=alI%L.length;alertasTx.textContent=(L.length>1?"("+(alI+1)+"/"+L.length+") ":"")+L[alI]}
 // 03/12/2026 (pedido de N): cada alerta queda quieta 15 a 45 s según el largo (N pidió más lento)
 (function rotarAl(){const t=(window.AL||[])[alI%Math.max(1,(window.AL||[]).length)]||"";setTimeout(()=>{alI++;mostrarAlerta();rotarAl()},Math.min(45000,Math.max(15000,t.length*130)))})();
 function siguiente(n){idx+=n;pintar(true)}
