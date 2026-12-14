@@ -10,6 +10,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import time
 import unicodedata
 import urllib.request
@@ -161,6 +162,18 @@ def escribir(datos):
     with open(tmp, "w", encoding="utf-8") as f:
         f.write("window.DATOS=" + json.dumps(datos, ensure_ascii=False) + ";")
     os.replace(tmp, OUT + "/datos.js")
+    global _marcado_ok
+    if not _marcado_ok:   # esta versión arrancó y escribió datos: queda marcada como buena
+        try:
+            import hashlib
+            with open(OUT + "/datos_ok", "w", encoding="utf-8") as f:
+                f.write(hashlib.sha256(open(os.path.abspath(__file__), "rb").read()).hexdigest())
+            _marcado_ok = True
+        except OSError:
+            pass
+
+
+_marcado_ok = False
 
 
 def pagina_al_dia(c):
@@ -171,6 +184,26 @@ def pagina_al_dia(c):
     import hashlib
     for l in traer(base + "/lista.txt?t=" + str(int(time.time()))).splitlines():
         partes = l.split()
+        if len(partes) == 2 and partes[1] == "datos.py":
+            propio = os.path.abspath(__file__)
+            try:
+                actual = hashlib.sha256(open(propio, "rb").read()).hexdigest()
+            except OSError:
+                actual = ""
+            intento = (open(OUT + "/datos_intento", encoding="utf-8").read().strip() if os.path.exists(OUT + "/datos_intento") else "")
+            bueno = (open(OUT + "/datos_ok", encoding="utf-8").read().strip() if os.path.exists(OUT + "/datos_ok") else "")
+            if actual != partes[0] and not (intento == partes[0] and bueno != partes[0]):   # si esa versión ya falló, no se reintenta
+                with urllib.request.urlopen(urllib.request.Request(base + "/datos.py?t=" + str(int(time.time())), headers=UA), timeout=30) as r:
+                    nuevo = r.read()
+                if hashlib.sha256(nuevo).hexdigest() == partes[0]:
+                    compile(nuevo, "datos.py", "exec")
+                    destino = OUT + "/datos_nuevo.py"
+                    with open(destino + ".tmp", "wb") as f:
+                        f.write(nuevo)
+                    os.replace(destino + ".tmp", destino)
+                    with open(OUT + "/datos_intento", "w", encoding="utf-8") as f:
+                        f.write(partes[0])
+                    os.execv(sys.executable, [sys.executable, destino])
         if len(partes) == 2 and partes[1] == "vidriera.html":
             destino = OUT + "/vidriera.html"
             try:
@@ -252,6 +285,31 @@ def _edad_min(v):
     return (int(h.group(1)) * 60 if h else 0) + (int(m.group(1)) if m else 0)
 
 
+PUNTOS_CARGA_DEF = "11 de Septiembre@-31.4437293,-64.1482679;El Retoño"
+_km_cache = {}
+
+
+def km_ruta(pts):
+    """km por calles entre los puntos en orden (OSRM); si no responde, línea recta x 1,3. Devuelve (km, 'calles'|'recta')."""
+    pts = [p for p in pts if p]
+    if len(pts) < 2:
+        return None, None
+    clave = tuple((round(a, 4), round(b, 4)) for a, b in pts)
+    if clave in _km_cache:
+        return _km_cache[clave]
+    try:
+        url = "https://router.project-osrm.org/route/v1/driving/" + ";".join("%.6f,%.6f" % (b, a) for a, b in pts) + "?overview=false"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=10) as r:
+            j = json.loads(r.read())
+        res = (round(j["routes"][0]["distance"] / 1000, 1), "calles")
+    except Exception:
+        res = (round(sum(_dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)) * 1.3 / 1000, 1), "recta")
+    if len(_km_cache) > 200:
+        _km_cache.clear()
+    _km_cache[clave] = res
+    return res
+
+
 def _hhmm(t):
     return time.strftime("%H:%M", time.localtime(t))
 
@@ -262,13 +320,15 @@ def vigilar_reparto(clientes, c, est):
     fuera de una parada o punto de carga; desvío = lejos del camino entre la última entrega y la próxima (estimado)."""
     hoy = time.strftime("%Y-%m-%d")
     if est.get("dia") != hoy:
+        guardar = est.get("puntos", {})
         est.clear()
-        est.update({"dia": hoy, "circ": {}})
+        est.update({"dia": hoy, "circ": {}, "puntos": guardar})
+    est.setdefault("puntos", {})
     ahora = time.time()
     det_min = float(c.get("MINUTOS_DETENIDO", "20") or 20)
     desv_m = float(c.get("KM_DESVIO", "2") or 2) * 1000
     nombres_carga, extra = [], {}
-    for x in (c.get("PUNTOS_CARGA") or "11 de Septiembre;El Retoño").split(";"):
+    for x in (c.get("PUNTOS_CARGA") or PUNTOS_CARGA_DEF).split(";"):
         x = x.strip()
         if "@" in x:
             n, ll = x.split("@", 1)
@@ -330,10 +390,12 @@ def vigilar_reparto(clientes, c, est):
             puntos = {}
             for n in nombres_carga:
                 k = next((k for k in coords if _nm(n) in k or k in _nm(n)), None)
-                if n in extra:
+                if k:                       # lo que manda Enríquez hoy manda; se recuerda para los días siguientes
+                    est["puntos"][n] = list(coords[k])
+                if n in est["puntos"]:
+                    puntos[n] = tuple(est["puntos"][n])
+                elif n in extra:
                     puntos[n] = extra[n]
-                elif k:
-                    puntos[n] = coords[k]
             for n, pc in puntos.items():
                 vis = s["carga"].setdefault(n, [])
                 if pos:
@@ -354,6 +416,11 @@ def vigilar_reparto(clientes, c, est):
                 b = None   # la "próxima" es un punto de carga donde ya estuvo: no hay tramo para comparar
             desvio_m = _dist_tramo(pos, a, b) if (pos and a and b) else None
             ev = s["ev"]
+            inicio = next(iter(puntos.values()), None)
+            orden = [coords.get(_nm(p["nombre"])) for p in sorted(paradas, key=lambda p: p.get("n") or 0)]
+            km_tot, fuente = km_ruta([inicio] + orden)
+            visit = [coords.get(_nm(p["nombre"])) for p in sorted([p for p in paradas if p.get("hora") and "va para" not in _nm(p.get("estado"))], key=lambda p: p["hora"])]
+            km_hec, _ = km_ruta([inicio] + visit + ([pos] if pos else [])) if visit else (0.0, fuente)
 
             def evento(tipo, cond, inicio, texto):
                 if cond:
@@ -382,6 +449,8 @@ def vigilar_reparto(clientes, c, est):
                           for n in nombres_carga if n in puntos] +
                          [{"nombre": n, "coords": None, "visitas": []} for n in nombres_carga if n not in puntos],
                 "eventos": [{"tipo": k, "desde": _hhmm(v)} for k, v in ev.items()],
+                "km_total": km_tot, "km_hechos": km_hec, "km_fuente": fuente,
+                "km_desde": next(iter(puntos), None),
             }
     return alertas, salida
 

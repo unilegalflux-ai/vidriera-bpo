@@ -310,7 +310,7 @@ const minDe=h=>{const d=hm(h);return d?Math.round((Date.now()-d)/6e4):null};
 const durTx=m=>m==null?"":m<60?m+" min":Math.floor(m/60)+" h "+(m%60?m%60+" min":"");
 // edad del GPS: "recién", "hace 12 min", "12 min", "10:41"
 function edadGps(v){v=String(v||"").toLowerCase();if(!v||v==="—"||v==="-")return null;if(/reci[eé]n|ahora/.test(v))return 0;let m=v.match(/(\d+)\s*h/);let n=m?+m[1]*60:0;m=v.match(/(\d+)\s*min/);if(m)return n+ +m[1];if(n)return n;m=v.match(/^(\d{1,2}):(\d{2})$/);if(m)return minDe(v);return null}
-const ES={ent:/entregad/i,lug:/en el lugar|lleg[oó]/i,mal:/no atiende|problema|rechaz|cerrado|fall/i};
+const ES={ent:/entregad/i,lug:/en el lugar|lleg[oó]/i,mal:/no atiende|no lo atendi|problema|rechaz|cerrado|fall/i};
 // analiza un circuito con reglas explícitas
 function analizar(t){const partes=String(t.titulo).replace("🚚","").split("·").map(x=>x.trim()),circ=partes[0]||"Circuito",chofer=partes.slice(1).join(" · ");
  const ps=(t.paradas||[]).map(p=>({...p})),num=k=>(t.numeros||[]).find(n=>n.etiqueta===k)?.valor,ap=(chofer.split(" ")[0]||"");
@@ -380,10 +380,10 @@ function vCentro(sel){const xs=circuitos().map(analizar),x=xs[sel]||xs[0];if(!x)
  const orden=x.ps.slice().sort((a,b)=>((b.mal||b.sinCerrar)?1:0)-((a.mal||a.sinCerrar)?1:0)||a.n-b.n);
  const ficha='<div class="z4 box"><div class=fh>'+foto+'<div><div class=fn>'+esc(x.chofer)+'</div><div class=fc>● '+esc(x.circ)+'</div>'+pat+'</div></div>'
   +'<div class=fe style="border-color:'+x.col+'"><b style="color:'+x.col+'">'+esc(x.estado)+'</b><small>GPS: '+(x.gps==null?'sin dato':x.gps===0?'actualizado recién':'hace '+durTx(x.gps))+' · batería y señal: no disponibles</small></div>'
-  +'<div class=k3 style="grid-template-columns:repeat(4,1fr)">'+kpi(x.hechas.length+"/"+x.ps.length,"paradas hechas")
-  +kpi(x.prox?esc(x.prox.nombre):(x.actual?"—":"—"),"próxima parada",null,x.actual?"ahora descargando en "+esc(x.actual.nombre):(x.t.km_proxima!=null?esc(x.t.km_proxima)+" km hasta ahí":""))
+  +'<div class=k3 style="grid-template-columns:repeat(4,1fr)">'+kpi((x.hechas.length+x.fallidas.length)+"/"+x.ps.length,"paradas hechas",null,x.hechas.length+" entregadas"+(x.fallidas.length?" · "+x.fallidas.length+" sin entregar":""))
+  +kpi(x.prox?esc(x.prox.nombre):(x.actual?"—":"—"),"próxima parada",null,x.actual?"está en esa parada":(x.t.km_proxima!=null?esc(x.t.km_proxima)+" km hasta ahí":""))
   +kpi(x.t.llega?esc(x.t.llega):"—","llega a la próxima",x.gps>15&&x.t.llega?COL.gris:null,x.gps>15&&x.t.llega?"poco confiable: GPS viejo":(x.etaFin?"fin estimado "+x.etaFin.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"}):""))
-  +kpi(x.t.km_total!=null?esc(x.t.km_total)+" km":"—","km del recorrido",null,x.t.km_total!=null?(x.t.km_hechos!=null?esc(x.t.km_hechos)+" km hechos":""):"falta que Enríquez lo mande")+'</div>'
+  +(x.t.km_total!=null?kpi(esc(x.t.km_total)+" km","km del recorrido",null,x.t.km_hechos!=null?esc(x.t.km_hechos)+" km hechos":""):rp&&rp.km_total!=null?kpi(String(rp.km_total).replace(".",",")+" km","km del recorrido",null,(rp.km_hechos!=null?String(rp.km_hechos).replace(".",",")+" hechos · ":"")+"estimado"):kpi("—","km del recorrido",null,"sin datos para calcular"))+'</div>'
   +'<div class=nd2>Incidencias: <b style="color:'+(x.inc?COL.rojo:COL.verde)+'">'+x.inc+'</b> · Bultos: <i>no disponible</i> · Desvío del horario: <i>no hay horario planificado</i></div>'
   +'<div class="lp'+(orden.length>8?' c2':'')+'">'+orden.map(fila).join("")+'</div></div>';
  h+='<div class=z34><div class=z3><div id=mC class=mapa></div><div class=ley><span><i style="background:'+COL.verde+'"></i>entregada</span><span><i style="background:'+COL.azul+'"></i>pendiente</span><span><i style="background:'+COL.amarillo+'"></i>en el local</span><span><i style="background:'+COL.rojo+'"></i>problema</span><span>🚚 chofer (gris: sin señal)</span><span><i style="background:#7b3fe4;border-radius:2px"></i>hecho</span><span>- - previsto</span><span>🏭 carga</span></div></div>'+ficha+'</div>';
@@ -395,8 +395,8 @@ function vCentro(sel){const xs=circuitos().map(analizar),x=xs[sel]||xs[0];if(!x)
    else tx='<b>'+esc(u.llego)+' a '+esc(u.salio)+' · '+durTx(u.min)+'</b>';
    return '<div class=r5><span>🏭 '+esc(c.nombre)+(v.length>1?' ('+v.length+' veces)':'')+'</span>'+tx+'</div>'}).join("");
  const fab=latasFabrica(),env=x.t.envases||{},kE=Object.keys(env);
- const lat='<div class=r5 style="color:var(--s)"><span></span><span>chofer · fábrica</span></div>'+(kE.length?kE.map(k=>{const f=fabDe(fab,k);const dif=f!=null&&+f!==+env[k];return '<div class=r5><span>'+esc(k)+'</span><b'+(dif?' style="color:'+COL.rojo+'"':'')+'>'+esc(env[k])+' · '+(f==null?'<span class=g>—</span>':esc(f))+'</b></div>'}).join(""):'<div class=r5><span>Latas y bandejas</span><b class=g>el chofer no anotó nada hoy</b></div>')
-   +(fab?'<div class=r5><span>Fábrica informó</span><b>'+esc(fab.tx)+'</b></div>':'<div class=r5><span class=g>La fábrica todavía no informa las latas que entrega</span></div>');
+ const lat=(kE.length?'<div class=r5 style="color:var(--s)"><span></span><span>chofer · fábrica</span></div>'+kE.map(k=>{const f=fabDe(fab,k);const dif=f!=null&&+f!==+env[k];return '<div class=r5><span>'+esc(k)+'</span><b'+(dif?' style="color:'+COL.rojo+'"':'')+'>'+esc(env[k])+' · '+(f==null?'<span class=g>—</span>':esc(f))+'</b></div>'}).join(""):'<div class=r5><span>Chofer</span><b class=g>Enríquez no informó envases hoy</b></div>')
+   +(fab?'<div class=r5><span>Fábrica informó</span><b>'+esc(fab.tx)+'</b></div>':'<div class=r5><span>Fábrica</span><b class=g>El Retoño todavía no lo manda</b></div>');
  const ch=(x.t.chat||[]).slice(-9),esH=d=>/hermes/i.test(d||"");
  const chat='<div class="box chat"><h4>Chat de '+esc(x.chofer.split(" ")[0])+' con Hermes'+(ch.length?' · último '+esc(ch[ch.length-1].hora||""):'')+'</h4><div class=cml>'+(ch.map(m=>'<div class=cm><span class=g>'+esc(m.hora||"")+'</span> <b style="color:'+(esH(m.de)?COL.azul:"#ff9a4d")+'">'+esc(esH(m.de)?"Hermes":(m.de||"Chofer"))+':</b> '+esc(tapar(m.texto))+'</div>').join("")||'<div class=tx>Sin mensajes hoy.</div>')+'</div></div>';
  h+='<div class=z5>'
@@ -463,7 +463,7 @@ function cajaProy(nombre,color,estado,cuerpo,problema){const E={bien:["TODO BIEN
  return '<div class=cp><div class=cph style="background:'+color+'"><b>'+esc(nombre)+'</b><span style="color:'+E[1]+';background:#0009;border-radius:6px;padding:1px 8px">● '+E[0]+'</span></div><div class=cpb>'+(problema?'<div class=pb>⚠️ '+esc(problema)+'</div>':'')+cuerpo+'</div></div>'}
 function estadoDe(n){return cli(n)?.data.estado||"sd"}
 function vResumen(){const cv=controlesVivo(),enr=cli("enriquez"),xs=circuitos().map(analizar);
- const rep=xs.map(x=>'<div class=rl><span>🚚 '+esc(x.circ)+' · '+esc(x.chofer.split(" ").slice(0,2).join(" "))+'</span><i><b>'+x.hechas.length+'/'+x.ps.length+'</b> paradas · '+esc(x.estado)+'</i></div>').join("")||'<div class=rl><span>Hoy no hay reparto</span></div>';
+ const rep=xs.map(x=>'<div class=rl><span>🚚 '+esc(x.circ)+' · '+esc(x.chofer.split(" ").slice(0,2).join(" "))+'</span><i><b>'+(x.hechas.length+x.fallidas.length)+'/'+x.ps.length+'</b> paradas · '+esc(x.estado)+'</i></div>').join("")||'<div class=rl><span>Hoy no hay reparto</span></div>';
  const malAg=n=>((cli(n)?.data.agentes)||[]).filter(a=>/fall|caid|error/i.test(a.estado||"")).length;
  const primera=n=>alertasDe(n).filter(a=>!RE_DISTRI.test(a.texto||""))[0]?.texto;
  const distAl=alertasDe("enriquez").filter(a=>RE_DISTRI.test(a.texto||""))[0]?.texto;
@@ -531,7 +531,7 @@ function pintar(forzar){if(!D)return;
  vista.textContent=titulo;main.innerHTML='<div id=aj style="height:100%">'+h+'</div>';ajustar()}
 // si no entra en la pantalla, achica todo un poco en vez de cortarlo
 function ajustar(n=0){requestAnimationFrame(()=>{const aj=document.getElementById("aj");if(!aj||n>12)return;const r=main.clientHeight/main.scrollHeight;if(r<0.999){const z=(parseFloat(aj.style.zoom)||1)*Math.max(0.85,r*0.98);if(z<0.55)return;aj.style.zoom=z;ajustar(n+1)}})}
-const VERSION_PANTALLA="11/12 16:00";let alI=0;function mostrarAlerta(){const L=window.AL||[];if(!L.length){alertasTx.textContent="";return}alI=alI%L.length;alertasTx.textContent=(L.length>1?"("+(alI+1)+"/"+L.length+") ":"")+L[alI]}
+const VERSION_PANTALLA="13/12 11:00";let alI=0;function mostrarAlerta(){const L=window.AL||[];if(!L.length){alertasTx.textContent="";return}alI=alI%L.length;alertasTx.textContent=(L.length>1?"("+(alI+1)+"/"+L.length+") ":"")+L[alI]}
 // 03/12/2026 (pedido de N): cada alerta queda quieta 15 a 45 s según el largo (N pidió más lento)
 (function rotarAl(){const t=(window.AL||[])[alI%Math.max(1,(window.AL||[]).length)]||"";setTimeout(()=>{alI++;mostrarAlerta();rotarAl()},Math.min(45000,Math.max(15000,t.length*130)))})();
 function siguiente(n){idx+=n;pintar(true)}
